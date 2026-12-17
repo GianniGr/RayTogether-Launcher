@@ -1,0 +1,68 @@
+name: RayTogether for Windows
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.action != 'closed'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build RayTogether.csproj -c Release --nologo
+
+  release:
+    if: >-
+      github.event.action == 'closed' && github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'launcher/v0.1.1'
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build RayTogether.csproj -c Release --nologo
+      - name: Publish RayTogether v0.1.1 from the merged commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          $exe = (Resolve-Path 'bin/Release/net48/RayTogether.exe').Path
+          $assembly = [Reflection.AssemblyName]::GetAssemblyName($exe)
+          if ($assembly.Name -ne 'RayTogether' -or $assembly.Version.ToString(3) -ne '0.1.1') {
+            throw 'Unexpected launcher name or version.'
+          }
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $notes = @"
+          Download **RayTogether.exe** to a writable folder on 64-bit Windows with .NET Framework 4.8.
+          Select **Set up game**, locate your GOG copy of Rayman2.exe, then click **Play**.
+
+          - Installs and updates the [Rayman 2 co-op playtest](https://github.com/GianniGr/rayman2-online/releases/latest) and checks prerequisites.
+          - Hosts an independent LAN/VPN server with a live console, story saves and Yellow Lum progress.
+          - Remembers game folders. Rayman 3 multiplayer is coming later.
+
+          [Setup and hosting guide](https://github.com/$env:GITHUB_REPOSITORY/blob/v0.1.1/README.md)
+
+          SHA-256: $sha
+          "@
+          gh release create v0.1.1 $exe --repo $env:GITHUB_REPOSITORY --target $env:MERGE_SHA --title 'RayTogether v0.1.1' --notes $notes --latest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $asset = gh release view v0.1.1 --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[] | select(.name == "RayTogether.exe") | .digest'
+          if ($asset -ne "sha256:$sha") { throw 'Published asset digest mismatch.' }
