@@ -1,0 +1,80 @@
+<Window x:Class="RayTogether.ServerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="RayTogether  /  Dedicated server"
+ WindowStartupLocation="CenterOwner" Width="750" Height="594" MinWidth="685" MinHeight="530"
+ FontFamily="Segoe UI" Foreground="#F3F8FF" Background="#0C141F" FontSize="14" Closing="ClosingPanel">
+ <Grid Margin="24">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <TextBlock Text="Rayman 2  /  Server" FontSize="23" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Clock" FontFamily="Consolas" Foreground="{StaticResource Sky}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+  </DockPanel>
+  <Grid Grid.Row="1" x:Name="Options" Margin="0,19,0,14">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="2.1*"/><ColumnDefinition Width=".73*"/><ColumnDefinition Width=".57*"/></Grid.ColumnDefinitions>
+   <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,13">
+    <TextBlock Style="{StaticResource Caption}" Text="MODE / SAVE" Margin="0,0,0,6"/>
+    <ComboBox x:Name="Mode" Height="40" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
+              TextSearch.TextPath="Title" AutomationProperties.Name="Mode or save" SelectionChanged="ModeChanged">
+     <ComboBox.ItemContainerStyle>
+      <Style TargetType="ComboBoxItem">
+       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+       <Setter Property="Padding" Value="7,9"/>
+       <Setter Property="IsEnabled" Value="{Binding Playable}"/>
+      </Style>
+     </ComboBox.ItemContainerStyle>
+     <ComboBox.ItemTemplate>
+      <DataTemplate>
+       <DockPanel Margin="6,0">
+        <TextBlock DockPanel.Dock="Right" FontSize="13" Text="{Binding Detail}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+       </DockPanel>
+      </DataTemplate>
+     </ComboBox.ItemTemplate>
+    </ComboBox>
+   </StackPanel>
+   <StackPanel Grid.Row="1" Margin="0,0,12,0">
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+     <TextBlock Style="{StaticResource Caption}" Text="HOST IP" VerticalAlignment="Center"/>
+     <Border x:Name="HostHelp" Width="16" Height="16" Margin="6,0,0,0" CornerRadius="8" Cursor="Help"
+             Background="Transparent" BorderBrush="{StaticResource Sky}" BorderThickness="1" Focusable="True"
+             ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="20000" ToolTipService.ShowOnDisabled="True"
+             AutomationProperties.Name="How to join the server">
+      <Border.ToolTip>
+       <ToolTip Background="#132333" BorderBrush="#35546D" Foreground="#F3F8FF" Padding="12,9">
+        <TextBlock x:Name="HostHelpText" TextWrapping="Wrap" MaxWidth="300" FontSize="13"/>
+       </ToolTip>
+      </Border.ToolTip>
+      <TextBlock Text="i" Foreground="{StaticResource Sky}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+    </StackPanel>
+    <ComboBox x:Name="Address" Height="33" VerticalContentAlignment="Center" DisplayMemberPath="Label"
+              SelectedValuePath="IP" SelectionChanged="EndpointChanged" AutomationProperties.Name="Host IP"/>
+   </StackPanel>
+   <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,12,0">
+    <TextBlock Style="{StaticResource Caption}" Text="TCP PORT" Margin="0,0,0,6"/>
+    <TextBox x:Name="Port" Height="33" Padding="6,0" VerticalContentAlignment="Center" Text="28772" MaxLength="5" TextChanged="EndpointChanged"/>
+   </StackPanel>
+   <StackPanel Grid.Row="1" Grid.Column="2">
+    <TextBlock Style="{StaticResource Caption}" Text="PLAYERS" Margin="0,0,0,6"/>
+    <ComboBox x:Name="Capacity" SelectedIndex="0" Height="33" VerticalContentAlignment="Center">
+     <ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/>
+    </ComboBox>
+   </StackPanel>
+  </Grid>
+  <TextBlock Grid.Row="2" Foreground="{StaticResource Muted}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,16">
+   <Run Text="You join at "/><Run x:Name="LocalEndpoint" FontWeight="SemiBold" Foreground="{StaticResource Sky}"/><Run x:Name="NetworkHint"/>
+  </TextBlock>
+  <Border Grid.Row="3" Background="#050A10" BorderBrush="#243143" BorderThickness="1" CornerRadius="10" Padding="13">
+   <TextBox x:Name="Output" IsReadOnly="True" Background="Transparent" BorderThickness="0" FontFamily="Consolas" FontSize="13"
+    Foreground="#AFD5DF" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="Ready to host. The game starts when two players join.&#x0a;"/>
+  </Border>
+  <DockPanel Grid.Row="4" Margin="0,18,0,0">
+   <Button x:Name="Start" DockPanel.Dock="Right" Style="{StaticResource Primary}" Width="151" Content="Start server" Click="ToggleServer"/>
+   <Button x:Name="Copy" Margin="0,0,14,0" DockPanel.Dock="Right" Content="Copy host IP" Click="CopyClick"/>
+   <TextBlock Text="Closing this panel keeps the server online." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+  </DockPanel>
+ </Grid>
+</Window>
