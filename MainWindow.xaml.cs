@@ -29,6 +29,9 @@ namespace RayTogether
         Asset launcher, mod;
         ServerWindow panel;
         Process game;
+        readonly CrashReports reports;
+        string lastReport;
+        DateTime gameStarted;
         bool third, folders, busy, checking, stopping, serverReady, modCheckFailed;
         string stopFile;
         DateTime lastCheck;
@@ -41,6 +44,8 @@ namespace RayTogether
         public MainWindow()
         {
             InitializeComponent();
+            reports = new CrashReports(install.Root);
+            lastReport = reports.Latest();
             VersionTag.Text = "v" + Updates.Current;
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Updates.Exe);
             tray.Text = "RayTogether";
@@ -155,6 +160,7 @@ namespace RayTogether
             UpdateApp.IsEnabled = UpdateMod.IsEnabled = Idle && !checking;
             UpdateApp.Visibility = launcher == null ? Visibility.Collapsed : Visibility.Visible;
             UpdateApp.Content = "Update launcher  " + launcher?.Version;
+            CrashZip.Visibility = !third && lastReport != null ? Visibility.Visible : Visibility.Collapsed;
             UpdateMod.Visibility = !third && install.Installed && HasUpdate ? Visibility.Visible : Visibility.Collapsed;
             UpdateMod.Content = "Update mod  " + mod?.Version;
             LibraryStatus.Text = Hosting ? stopping ? "●  Stopping server" : serverReady ? "●  Server running" : "●  Starting server" : game != null ? "●  Playing" :
@@ -277,6 +283,7 @@ namespace RayTogether
                 }
                 if (!await Prepare()) return;
                 Status("Starting Rayman 2…");
+                gameStarted = DateTime.UtcNow;
                 game = install.Start("play", text => Dispatcher.BeginInvoke(new Action(() =>
                     Status(text.StartsWith("Share this compatibility code") ? "Playing Rayman 2  •  " + text : text))));
                 _ = Observe(game, false);
@@ -300,10 +307,48 @@ namespace RayTogether
             {
                 game = null;
                 if (result == 0) Status(Hosting ? "Game closed. The dedicated server is still running." : "Game closed.");
-                if (!Hosting && !IsVisible) Restore();
+                else if (CrashReports.IsCrash(result))
+                {
+                    try
+                    {
+                        lastReport = reports.Record(result, gameStarted, install.Build, Hosting);
+                        Status("Rayman 2 crashed. A local report is ready." + (Hosting ? " Your server is still running." : ""));
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        lastReport = null;
+                        Status($"Rayman 2 crashed (0x{result:X8}). Couldn’t save the report: {ex.Message}");
+                    }
+                }
+                if ((!Hosting || CrashReports.IsCrash(result)) && !IsVisible) Restore();
             }
             RenderState();
             panel?.RefreshStories();
+        }
+
+        void DownloadCrash(object sender, RoutedEventArgs e)
+        {
+            var report = lastReport;
+            if (!File.Exists(report))
+            {
+                lastReport = reports.Latest();
+                RenderState();
+                Status("The selected report is no longer available.");
+                return;
+            }
+            var dialog = new SaveFileDialog { Title = "Save Rayman 2 crash log", Filter = "ZIP archive (*.zip)|*.zip",
+                DefaultExt = ".zip", FileName = Path.GetFileName(report), OverwritePrompt = true };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                if (!string.Equals(report, dialog.FileName, StringComparison.OrdinalIgnoreCase))
+                    File.Copy(report, dialog.FileName, true);
+                Status("Crash log saved. No data was uploaded.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Status("Couldn’t save the ZIP: " + ex.Message);
+            }
         }
 
         internal async Task StartServer(string ip, int port, int capacity, StorySlot slot)

@@ -152,6 +152,8 @@
    <Border Grid.Row="2" BorderBrush="#202D3B" BorderThickness="0,1,0,0" Background="#0D1520" Padding="23,0">
     <DockPanel LastChildFill="True">
      <Button DockPanel.Dock="Right" x:Name="UpdateApp" Click="UpdateAppClick" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}" Visibility="Collapsed"/>
+     <Button DockPanel.Dock="Right" x:Name="CrashZip" Click="DownloadCrash" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}"
+             Visibility="Collapsed" Content="Crash log · Download ZIP" ToolTip="Save a copy of the latest Rayman 2 crash report. Nothing is uploaded."/>
      <ProgressBar DockPanel.Dock="Right" x:Name="Progress" Width="130" Height="5" Foreground="{StaticResource Sky}" Visibility="Collapsed"/>
      <TextBlock x:Name="Message" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
     </DockPanel>

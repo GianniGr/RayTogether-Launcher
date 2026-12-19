@@ -131,9 +131,18 @@ def main(action, game, *options):
     launch.setup(game)
     compat = launch.check_game(build)
     if action == "play":
-        # Unlike launch.py play, wait for the game's supervisor. Updates can
-        # then be gated on the actual lifetime of this client.
-        return subprocess.call([sys.executable, "-B", "play.py", "--compatibility", compat])
+        # play.main returns the unsigned Windows game exit code. Sending it
+        # through sys.exit unchanged loses native exceptions as 0xffffffff.
+        import play
+        previous = sys.argv
+        try:
+            sys.argv = ["play.py", "--compatibility", compat]
+            result = play.main()
+        finally:
+            sys.argv = previous
+        if result is None:
+            return 0
+        return result - (1 << 32) if result >= (1 << 31) else result
 
     from net import host, host_slots
     address, port, capacity, slot, stop, expected = options
