@@ -18,8 +18,7 @@ namespace RayTogether
 {
     public partial class MainWindow : Window
     {
-        readonly Installation install = new Installation(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RayTogether"));
+        readonly Installation install;
         readonly EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\RayTogether.Show");
         readonly Tray.NotifyIcon tray = new Tray.NotifyIcon();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -41,9 +40,14 @@ namespace RayTogether
         bool HasUpdate => mod != null && (!install.Installed || mod.Hash != install.ZipHash);
         const string Unreleased = "Rayman 2 co-op hasn’t been released on GitHub yet. Check again later.";
 
-        public MainWindow()
+        public MainWindow() : this(new Installation(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RayTogether"))) { }
+
+        internal MainWindow(Installation installation)
         {
+            install = installation;
             InitializeComponent();
+            if (RecompLauncher.Managed) Refresh.Visibility = Visibility.Collapsed;
             reports = new CrashReports(install.Root);
             lastReport = reports.Latest();
             VersionTag.Text = "v" + Updates.Current;
@@ -95,6 +99,7 @@ namespace RayTogether
         {
             if (checkTask != null) return;
             checkTask = Check();
+            if (RecompLauncher.Managed) return;
             await Task.WhenAll(checkTask,
                 Art(0, "873425bd287543f18a0ce863075804d45d730f8178a2093a9aee785b8b063e0b.jpg", false),
                 Art(1, "18256c04b75ed0574896ec22da6b79b22ca133deb03e359dd783ddccdeec65d9.jpg", false),
@@ -177,6 +182,11 @@ namespace RayTogether
         void Status(string text) { Message.Text = text; Message.ToolTip = text; }
         async Task Check()
         {
+            if (RecompLauncher.Managed)
+            {
+                Status("RecompLauncher manages RayTogether and co-op updates.");
+                return;
+            }
             checking = true;
             Status("Checking GitHub Releases…");
             RenderState();
@@ -249,7 +259,7 @@ namespace RayTogether
         {
             if (!Installation.ValidGame(install.Game) && !ChooseGame()) return false;
             // A running client and its dedicated server must use the same build.
-            if (!Hosting && game == null)
+            if (!RecompLauncher.Managed && !Hosting && game == null)
             {
                 if (!checking && (modCheckFailed || DateTime.UtcNow - lastCheck > TimeSpan.FromMinutes(5)))
                     checkTask = Check();

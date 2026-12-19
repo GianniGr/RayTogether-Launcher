@@ -128,8 +128,16 @@ def main(action, game, *options):
         print(json.dumps([describe(host_slots.slot_path(root / "coop-saves", n)) for n in (1, 2, 3)]))
         return 0
     build = launch.check_files()
-    launch.setup(game)
-    compat = launch.check_game(build)
+    try:
+        launch.setup(game)
+        compat = launch.check_game(build)
+    except ValueError:
+        if action != "prepare":
+            raise
+        print("wrong-input game Choose the complete GOG installation folder with Rayman2.exe and Data.")
+        return 10
+    if action == "prepare":
+        return 0
     if action == "play":
         # play.main returns the unsigned Windows game exit code. Sending it
         # through sys.exit unchanged loses native exceptions as 0xffffffff.

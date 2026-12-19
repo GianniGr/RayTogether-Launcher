@@ -12,6 +12,19 @@ namespace RayTogether
             base.OnStartup(e);
             try
             {
+                if (RecompLauncher.Managed)
+                {
+                    // A standalone session may already be running with a different
+                    // build and save directory. Never redirect Play to that window.
+                    instance = new Mutex(true, @"Local\RayTogether.RecompLauncher", out bool acquired);
+                    if (!acquired) { Shutdown(12); return; }
+                    var installation = new Installation(RecompLauncher.Data);
+                    int? code = RecompLauncher.Run(installation, e.Args);
+                    if (code.HasValue) { Shutdown(code.Value); return; }
+                    MainWindow = new MainWindow(installation);
+                    MainWindow.Show();
+                    return;
+                }
                 if (e.Args.Length == 3 && e.Args[0] == "--apply")
                 {
                     Updates.Apply(e.Args[1], e.Args[2]);
@@ -30,6 +43,12 @@ namespace RayTogether
             }
             catch (Exception ex)
             {
+                if (RecompLauncher.Managed)
+                {
+                    Console.Error.WriteLine(ex.Message);
+                    Shutdown(11);
+                    return;
+                }
                 MessageBox.Show(ex.Message, "RayTogether", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
             }

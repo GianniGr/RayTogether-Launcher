@@ -70,6 +70,7 @@ namespace RayTogether
 
         internal static async Task<Asset> Latest(string repo)
         {
+            if (RecompLauncher.Managed) return null;
             using (var timeout = new CancellationTokenSource(8500))
             using (var response = await Http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", timeout.Token))
             {
@@ -82,6 +83,7 @@ namespace RayTogether
         internal static async Task Download(string url, string dest, long limit, string hash = null,
                                             IProgress<double> progress = null)
         {
+            if (RecompLauncher.Managed) throw new InvalidOperationException("Downloads are managed by RecompLauncher.");
             using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
             using (var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token))
             {
@@ -110,6 +112,7 @@ namespace RayTogether
         // Resolve its target from the still-running parent, then wait for exit.
         internal static async Task StartUpdate(Asset asset, IProgress<double> progress)
         {
+            if (RecompLauncher.Managed) throw new InvalidOperationException("Use RecompLauncher to update.");
             string dir = Path.Combine(Path.GetDirectoryName(Exe), ".raytogether-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             var next = Path.Combine(dir, "RayTogether.exe");
@@ -128,6 +131,7 @@ namespace RayTogether
 
         internal static void Apply(string pid, string digest)
         {
+            if (RecompLauncher.Managed) throw new InvalidOperationException("Use RecompLauncher to update.");
             using (var parent = Process.GetProcessById(int.Parse(pid)))
             using (var ready = EventWaitHandle.OpenExisting("Local\\RayTogether.Update." + digest))
             {
