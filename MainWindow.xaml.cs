@@ -19,7 +19,8 @@ namespace RayTogether
     public partial class MainWindow : Window
     {
         readonly Installation install;
-        readonly EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\RayTogether.Show");
+        readonly EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset,
+            RecompLauncher.Managed ? @"Local\RayTogether.RecompLauncher.Show" : @"Local\RayTogether.Show");
         readonly Tray.NotifyIcon tray = new Tray.NotifyIcon();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         readonly BitmapImage[] art = new BitmapImage[2];

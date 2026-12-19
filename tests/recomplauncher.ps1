@@ -75,6 +75,41 @@ assert Path(env["OSO_PROFILE"]) == Path.cwd() / "profile-player.txt"
             Pop-Location
         }
         'PASS real GOG setup, compatibility, retained save, repeat setup, profile and embedded server imports'
+        # Stop at run_client in this disposable copy. The real EXE, bridge,
+        # validation and play.py prepare the private folder. The test interpreter
+        # also blocks all subprocess launches before the bridge can import play.
+        $probe = @'
+from pathlib import Path
+import os, sys
+def deny(event, args):
+    if event == 'subprocess.Popen':
+        raise RuntimeError("The direct Play test must never launch a game.")
+sys.addaudithook(deny)
+import net.menu_host
+def run_client(root, box, local, env, compatibility):
+    data = Path(os.environ["RECOMPLAUNCHER_DATA"])
+    assert root == data / "OpenSpace-Coop"
+    assert box.parent == data / "cache" and Path(local).is_file()
+    assert Path(env["OSO_SETTINGS"]) == data / "RayTogether/Rayman2/player.ini"
+    assert Path(env["OSO_PROFILE"]) == root / "profile-player.txt"
+    assert env["OSO_COMPAT"] == compatibility and compatibility.startswith((root/"build.txt").read_text() + "-")
+    assert Path(env["PATH"].split(";")[0]) == data.parent / "payload/x86"
+    assert env["SDL_AUDIO_DRIVER"] == env["SDL_AUDIODRIVER"] == "dummy"
+    print("Verified direct Play")
+    return 23
+net.menu_host.run_client = run_client
+'@
+        $runtime = "$data\python-3.13.12"
+        Set-Content "$runtime\sitecustomize.py" $probe -Encoding ASCII
+        Add-Content "$runtime\python313._pth" 'import site' -Encoding ASCII
+        & "$runtime\python.exe" -E -s -B -u -X utf8 -c 'import net.menu_host; assert net.menu_host.run_client.__module__ == "sitecustomize"'
+        if ($LASTEXITCODE) { throw 'Direct Play probe was not installed.' }
+        $play = @($spec.start.args | ForEach-Object { $_.Replace('{input:game}', $Game) })
+        $direct = Run-Managed $play 23
+        if ($direct -notmatch 'Verified direct Play' -or (Get-ChildItem "$data\cache" -Filter 'oso-play-*')) {
+            throw "Direct Play failed: $direct"
+        }
+        'PASS direct Play handoff, working paths, compatibility, exit propagation and cleanup'
     }
 } finally {
     if (Test-Path $tmp) { Remove-Item -Recurse -Force -LiteralPath $tmp }
