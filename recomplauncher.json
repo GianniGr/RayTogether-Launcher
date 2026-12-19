@@ -1,0 +1,103 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "RayTogether: Rayman 2 Online Co-op",
+  "repo": "GianniGr/RayTogether-Launcher",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Rayman 2: The Great Escape (GOG) installation folder",
+      "help": "Choose the PC game folder containing Rayman2.exe, DLL and Data.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "Rayman2.exe" }
+    }
+  ],
+  "prepare": {
+    "program": ["RayTogether.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Check the GOG installation and prepare co-op",
+    "done": ["{data}/OpenSpace-Coop/client/local.json", "{data}/OpenSpace-Coop/patched/local.json"]
+  },
+  "start": {
+    "program": ["RayTogether.exe"],
+    "args": ["--game={input:game}"]
+  },
+  "config": [
+    { "format": "ini", "file": [{ "path": "{data}/RayTogether/Rayman2/player.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "launch",
+      "label": "On Play",
+      "help": "Open RayTogether to host a dedicated server or manage game folders.",
+      "in": "args",
+      "choices": [
+        { "label": "Start Rayman 2", "args": [] },
+        { "label": "Open RayTogether", "args": ["--launcher"] }
+      ]
+    },
+    {
+      "id": "display",
+      "label": "Window mode",
+      "group": "Video",
+      "choices": [
+        { "label": "Borderless fullscreen", "set": { "Client/Windowed": "0" } },
+        { "label": "Windowed", "set": { "Client/Windowed": "1" } }
+      ],
+      "defaults": { "Client/Windowed": "0" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Video",
+      "help": "Scales both dimensions relative to the monitor's native resolution.",
+      "choices": [
+        { "label": "50%", "set": { "Client/Resolution": "0" } },
+        { "label": "75%", "set": { "Client/Resolution": "1" } },
+        { "label": "100%", "set": { "Client/Resolution": "2" } }
+      ],
+      "defaults": { "Client/Resolution": "2" }
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "group": "Audio",
+      "slider": { "key": "Client/Music", "min": 0, "max": 127, "step": 1 }
+    },
+    {
+      "id": "effects",
+      "label": "Sound effects",
+      "group": "Audio",
+      "slider": { "key": "Client/Effects", "min": 0, "max": 127, "step": 1 }
+    },
+    {
+      "id": "voice",
+      "label": "Voices",
+      "group": "Audio",
+      "slider": { "key": "Client/Voice", "min": 0, "max": 127, "step": 1 }
+    }
+  ],
+  "saves": [
+    "{data}/OpenSpace-Coop/coop-saves",
+    "{data}/OpenSpace-Coop/profile-player.txt",
+    "{data}/OpenSpace-Coop/controllers.txt",
+    "{data}/RayTogether/Rayman2/player.ini"
+  ],
+  "folders": {
+    "stories": [{ "path": "{data}/OpenSpace-Coop/coop-saves" }],
+    "reports": [{ "path": "{data}/CrashReports" }]
+  },
+  "actions": [
+    { "id": "stories", "label": "Open Co-op Saves", "open": "stories" },
+    { "id": "reports", "label": "Open Crash Reports", "open": "reports" }
+  ],
+  "looks": { "allowed": false, "reason": "RayTogether starts the OpenGL game in a separate private folder." },
+  "mods": false,
+  "system": { "minimum": { "os": "64-bit Windows with .NET Framework 4.8" } },
+  "exit_codes": {
+    "10": "Select your complete GOG installation of Rayman 2 in Easy Setup.",
+    "11": "Check the Windows x64 package and run Easy Setup again.",
+    "12": "Close the other RecompLauncher session of RayTogether and try again."
+  }
+}

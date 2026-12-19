@@ -125,7 +125,7 @@ namespace RayTogether
 
         void Install(string archive, string expectedHash, string expectedBuild)
         {
-            string stage = Path.Combine(Root, "stage-" + Guid.NewGuid().ToString("N"));
+            string stage = Path.Combine(StagingRoot, "stage-" + Guid.NewGuid().ToString("N"));
             string rollback = Kit + ".rollback";
             Directory.CreateDirectory(stage);
             try
@@ -166,6 +166,7 @@ namespace RayTogether
 
         internal async Task UpdateMod(Asset asset, IProgress<double> progress)
         {
+            if (RecompLauncher.Managed) throw new InvalidOperationException("Use RecompLauncher to update co-op.");
             var archive = Path.Combine(Root, Guid.NewGuid() + ".zip");
             try
             {
@@ -192,29 +193,80 @@ namespace RayTogether
         string FindPython()
         {
             string embedded = Path.Combine(Runtime, "python.exe");
-            return File.Exists(embedded) ? embedded : RegisteredPython();
+            return File.Exists(embedded) ? embedded : RecompLauncher.Managed ? null : RegisteredPython();
+        }
+
+        string StagingRoot => RecompLauncher.Managed ? Path.Combine(Root, "cache", "unpack") : Root;
+
+        // Only unpack assets that came with this specific RayTogether release.
+        // The standalone updater continues to use the two independent feeds.
+        internal bool PrepareBundle()
+        {
+            if (!RecompLauncher.Managed) throw new InvalidOperationException();
+            const string hash = "47401b4d193871e1882fdcba1dd5ab67726381594019caddec5aee5bb6a214ba";
+            const string build = "dc57d842cbaf";
+            string payload = RecompLauncher.Payload;
+            string archive = Path.Combine(payload, "OpenSpace-Coop-4P-" + build + ".zip");
+            string runtime = Path.Combine(payload, Path.GetFileName(PythonUrl));
+            if (!File.Exists(archive) || !File.Exists(runtime) ||
+                !File.Exists(Path.Combine(payload, "x86", "vcruntime140.dll")) ||
+                !File.Exists(Path.Combine(payload, "x86", "msvcp140.dll")))
+                throw new InvalidDataException("Install the complete Windows x64 ZIP in RecompLauncher.");
+            // Only the managed instance owns this directory. A killed prepare
+            // can leave incomplete staging folders, never a completed marker.
+            Directory.CreateDirectory(StagingRoot);
+            foreach (string dir in Directory.GetDirectories(StagingRoot))
+                if (Regex.IsMatch(Path.GetFileName(dir), @"^(stage|runtime)-[0-9a-f]{32}$") &&
+                    (File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
+                    Directory.Delete(dir, true);
+            bool current = Installed && Build == build && ZipHash == hash && File.Exists(Path.Combine(Kit, "checksums.json")) &&
+                Updates.Sha(Path.Combine(Kit, "checksums.json")).StartsWith(build, StringComparison.Ordinal);
+            if (!current) Install(archive, hash, build);
+            python = FindPython();
+            if (python == null)
+            {
+                if (Updates.Sha(runtime) != PythonHash) throw new InvalidDataException("Invalid bundled Python archive.");
+                InstallPython(runtime);
+                current = false;
+            }
+            Directory.CreateDirectory(Path.Combine(Root, "CrashReports"));
+            Directory.CreateDirectory(Path.Combine(Kit, "coop-saves"));
+            return current;
+        }
+
+        void InstallPython(string zip)
+        {
+            string stage = Path.Combine(StagingRoot, "runtime-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Extract(zip, stage, false);
+                File.AppendAllText(Path.Combine(stage, "python313._pth"), "\n../OpenSpace-Coop\n", Encoding.ASCII);
+                Directory.Move(stage, Runtime);
+                python = Path.Combine(Runtime, "python.exe");
+            }
+            finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
         }
 
         internal async Task Prerequisites(Action<string> message, IProgress<double> progress)
         {
             python = FindPython();
+            if (RecompLauncher.Managed)
+            {
+                if (python == null || !Installed) throw new InvalidOperationException("Run Easy Setup again.");
+                return;
+            }
             if (python == null)
             {
                 message("Installing private Python runtime…");
-                string stage = Path.Combine(Root, "runtime-" + Guid.NewGuid().ToString("N"));
-                string zip = stage + ".zip";
+                string zip = Path.Combine(Root, "runtime-" + Guid.NewGuid().ToString("N") + ".zip");
                 try
                 {
                     await Updates.Download(PythonUrl, zip, 20L << 20, PythonHash, progress);
-                    await Task.Run(() => Extract(zip, stage, false));
-                    File.AppendAllText(Path.Combine(stage, "python313._pth"), "\n../OpenSpace-Coop\n", Encoding.ASCII);
-                    Directory.Move(stage, Runtime);
-                    python = Path.Combine(Runtime, "python.exe");
+                    await Task.Run(() => InstallPython(zip));
                 }
                 finally
                 {
                     File.Delete(zip);
-                    if (Directory.Exists(stage)) Directory.Delete(stage, true);
                 }
             }
             string sys = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
@@ -288,6 +340,15 @@ namespace RayTogether
             foreach (string key in info.EnvironmentVariables.Keys.Cast<string>().ToArray())
                 if (key.StartsWith("OSO_") || key.StartsWith("R2_REGRESS_") || key == "RAYMAN2_USER_DIR")
                     info.EnvironmentVariables.Remove(key);
+            if (RecompLauncher.Managed)
+            {
+                // play.py reads LOCALAPPDATA to locate its existing player.ini.
+                // These overrides apply only to the bridge and its children.
+                var env = info.EnvironmentVariables;
+                env["LOCALAPPDATA"] = env["APPDATA"] = Root;
+                env["TEMP"] = env["TMP"] = env["TMPDIR"] = Path.Combine(Root, "cache");
+                env["PATH"] = Path.Combine(RecompLauncher.Payload, "x86") + ";" + env["PATH"];
+            }
             return info;
         }
 
