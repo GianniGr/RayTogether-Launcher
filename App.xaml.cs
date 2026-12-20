@@ -10,6 +10,17 @@ namespace RayTogether
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            AppDomain.CurrentDomain.UnhandledException += (_, failure) =>
+            {
+                if (!failure.IsTerminating || !(failure.ExceptionObject is Exception error)) return;
+                try
+                {
+                    string root = RecompLauncher.Managed ? RecompLauncher.Data :
+                        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RayTogether");
+                    new CrashReports(root).RecordLauncher(error);
+                }
+                catch { /* Reporting must never obscure the original fatal exception. */ }
+            };
             try
             {
                 if (RecompLauncher.Managed)

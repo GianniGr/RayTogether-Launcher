@@ -53,6 +53,35 @@ def main():
             if (!$text.Contains($expected)) { throw "Missing $expected" }
         }
     } finally { $archive.Dispose() }
+    $gameDraft = $type.GetMethod('GameDraft',[Reflection.BindingFlags]'Static,NonPublic')
+    $launcherDraft = $type.GetMethod('LauncherDraft',$flags)
+    if ($launcherDraft.Invoke($reports,@())) { throw 'Game crash marked as launcher crash' }
+    $gameUrl = $gameDraft.Invoke($null,@($zip))
+    $decoded = [uri]::UnescapeDataString($gameUrl)
+    if (!$decoded.StartsWith('https://github.com/GianniGr/rayman2-online/issues/new?template=crash-report.md&labels=crash-report&') -or
+        $decoded -match 'UTC|RayTogether-Launcher|\.zip' -or
+        $decoded -notmatch '0xC0000005' -or $decoded -notmatch 'Access violation' -or
+        $decoded -notmatch '012345abcdef') { throw 'Game crash routing or fields changed' }
+    $errorSample = [InvalidOperationException]::new('C:\private\26.0.0.4')
+    $type.GetMethod('RecordLauncher',$flags).Invoke($reports,@($errorSample))
+    $reopened = $ctor.Invoke(@($tmp.ToString()))
+    $launcherUrl = [uri]::UnescapeDataString($launcherDraft.Invoke($reopened,@()))
+    if (!$launcherUrl.StartsWith('https://github.com/GianniGr/RayTogether-Launcher/issues/new?template=crash-report.md&labels=crash-report&') -or
+        $launcherUrl -match 'rayman2-online|private|26\.0\.0\.4|012345abcdef|C0000005' -or
+        !$launcherUrl.Contains(('0x{0:X8}' -f $errorSample.HResult)) -or
+        $latest.Invoke($reopened,@()) -ne $zip) { throw 'Launcher crash reporting overlapped the game' }
+    [IO.File]::WriteAllText("$tmp\CrashReports\RayTogether.pending",'1.2.3 00000000&private')
+    if ($launcherDraft.Invoke($reopened,@())) { throw 'Invalid marker accepted' }
+    [IO.Directory]::CreateDirectory("$tmp\edited") | Out-Null
+    [IO.File]::WriteAllText("$tmp\edited\crash.txt",$text.Replace('012345abcdef','012345abcdef&private'))
+    [IO.Compression.ZipFile]::CreateFromDirectory("$tmp\edited","$tmp\edited.zip")
+    try {
+        $null = $gameDraft.Invoke($null,@("$tmp\edited.zip"))
+        throw 'Edited game report accepted'
+    } catch [System.Management.Automation.MethodInvocationException] {
+        if ($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]) { throw }
+    }
+    'PASS: game and launcher drafts, separate destinations, privacy and invalid reports'
     Copy-Item $zip "$tmp\CrashReports\unrelated.zip"
     1..11 | ForEach-Object {
         $zip = $record.Invoke($reports,@(3,[DateTime]::UtcNow,'C:\private\26.0.0.4',$false))

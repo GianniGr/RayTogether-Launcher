@@ -51,6 +51,7 @@ namespace RayTogether
             if (RecompLauncher.Managed) Refresh.Visibility = Visibility.Collapsed;
             reports = new CrashReports(install.Root);
             lastReport = reports.Latest();
+            ContentRendered += (_, __) => reports.OfferLauncher(this);
             VersionTag.Text = "v" + Updates.Current;
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Updates.Exe);
             tray.Text = "RayTogether";
@@ -166,7 +167,7 @@ namespace RayTogether
             UpdateApp.IsEnabled = UpdateMod.IsEnabled = Idle && !checking;
             UpdateApp.Visibility = launcher == null ? Visibility.Collapsed : Visibility.Visible;
             UpdateApp.Content = "Update launcher  " + launcher?.Version;
-            CrashZip.Visibility = !third && lastReport != null ? Visibility.Visible : Visibility.Collapsed;
+            ReportGame.Visibility = CrashZip.Visibility = !third && lastReport != null ? Visibility.Visible : Visibility.Collapsed;
             UpdateMod.Visibility = !third && install.Installed && HasUpdate ? Visibility.Visible : Visibility.Collapsed;
             UpdateMod.Content = "Update mod  " + mod?.Version;
             LibraryStatus.Text = Hosting ? stopping ? "●  Stopping server" : serverReady ? "●  Server running" : "●  Starting server" : game != null ? "●  Playing" :
@@ -335,6 +336,22 @@ namespace RayTogether
             }
             RenderState();
             panel?.RefreshStories();
+        }
+
+        void ReportGameCrash(object sender, RoutedEventArgs e)
+        {
+            if (third || lastReport == null) return;
+            try
+            {
+                CrashReports.Offer(this, CrashReports.GameDraft(lastReport),
+                    "The draft includes the game exit code, failure category, co-op build, launcher and Windows versions, and hosting status.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                lastReport = reports.Latest();
+                RenderState();
+                Status("Couldn’t read this game crash report. No report was sent.");
+            }
         }
 
         void DownloadCrash(object sender, RoutedEventArgs e)
