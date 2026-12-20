@@ -153,7 +153,9 @@
     <DockPanel LastChildFill="True">
      <Button DockPanel.Dock="Right" x:Name="UpdateApp" Click="UpdateAppClick" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}" Visibility="Collapsed"/>
      <Button DockPanel.Dock="Right" x:Name="CrashZip" Click="DownloadCrash" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}"
-             Visibility="Collapsed" Content="Crash log · Download ZIP" ToolTip="Save a copy of the latest Rayman 2 crash report. Nothing is uploaded."/>
+             Visibility="Collapsed" Content="Download ZIP" ToolTip="Save a copy of the latest Rayman 2 crash report. Nothing is uploaded."/>
+     <Button DockPanel.Dock="Right" x:Name="ReportGame" Click="ReportGameCrash" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}"
+             Visibility="Collapsed" Content="Report game crash" ToolTip="Review a public GitHub issue for Rayman 2 Online."/>
      <ProgressBar DockPanel.Dock="Right" x:Name="Progress" Width="130" Height="5" Foreground="{StaticResource Sky}" Visibility="Collapsed"/>
      <TextBlock x:Name="Message" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
     </DockPanel>

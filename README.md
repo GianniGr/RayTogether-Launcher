@@ -28,9 +28,11 @@ Opening `RayTogether.exe` directly, including the copy in the ZIP, uses the regu
 
 ## Crash reports
 
-If Rayman 2 exits with a Windows exception or runtime abort, choose **Crash log · Download ZIP** in the footer to save the latest report. RayTogether keeps the ten most recent ZIPs in `%LOCALAPPDATA%\RayTogether\CrashReports` across restarts and mod updates. You can delete them there.
+If Rayman 2 exits with a Windows exception or runtime abort, choose **Report game crash** in the footer to open a draft in [Rayman 2 Online Issues](https://github.com/GianniGr/rayman2-online/issues). The draft contains the game exit code, failure category, build, launcher and Windows versions, and hosting status. **Download ZIP** saves the latest local report. RayTogether keeps the ten most recent ZIPs in `%LOCALAPPDATA%\RayTogether\CrashReports` across restarts and mod updates. You can delete them there.
 
-The report includes the exit code, failure category, session times, build and Windows versions, and whether a dedicated server was running. It excludes saves, player names, network addresses, raw console output and memory dumps. Nothing is uploaded automatically. A normal quit, failed setup or connection loss does not produce a crash report.
+If RayTogether itself closes due to an unhandled .NET exception, the next interactive start offers a separate draft in [RayTogether Issues](https://github.com/GianniGr/RayTogether-Launcher/issues). It contains only the launcher version and error code. For RecompLauncher direct play, choose **On Play → Open RayTogether** to review reports.
+
+Opening a draft sends the listed details to GitHub through your browser. You decide whether to post the issue publicly. No report is sent automatically. Session timestamps stay in the local ZIP. Reports exclude saves, player names, network addresses, raw console output and memory dumps. Normal quits, failed setup and connection loss do not produce crash reports.
 
 ## Building and publishing
 
