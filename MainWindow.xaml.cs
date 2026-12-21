@@ -30,7 +30,7 @@ namespace RayTogether
         ServerWindow panel;
         Process game;
         readonly CrashReports reports;
-        string lastReport;
+        string lastReport, managedNotice;
         DateTime gameStarted;
         bool third, folders, busy, checking, stopping, serverReady, modCheckFailed;
         string stopFile;
@@ -174,6 +174,7 @@ namespace RayTogether
                 install.Ready ? "●  Ready to play" : located ? "●  Game located" : "●  Setup required";
             LibraryStatus.Foreground = (Brush)FindResource(Hosting || install.Ready ? "Green" : "Sky");
             Info.Text = third ? "Co-op support for Rayman 3 is coming later." :
+                managedNotice != null ? managedNotice :
                 !located ? "Select Rayman2.exe in your GOG installation folder." :
                 !install.Installed ? "Play downloads the co-op mod from GitHub automatically." :
                 $"Co-op build  {install.Build}     •     {install.Game}";
@@ -187,6 +188,8 @@ namespace RayTogether
             if (RecompLauncher.Managed)
             {
                 Status("RecompLauncher manages RayTogether and co-op updates.");
+                managedNotice = await Updates.ManagedNotice();
+                RenderState();
                 return;
             }
             checking = true;

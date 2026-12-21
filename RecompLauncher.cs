@@ -1,12 +1,31 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
 
 namespace RayTogether
 {
     internal static class RecompLauncher
     {
+        internal sealed class CoopBundle
+        {
+            public string version { get; set; }
+            public string build { get; set; }
+            public string sha256 { get; set; }
+        }
+
+        static CoopBundle ReadBundle()
+        {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RayTogether.coop.json"))
+            using (var reader = new StreamReader(stream))
+                return new JavaScriptSerializer().Deserialize<CoopBundle>(reader.ReadToEnd());
+        }
+
+        internal static readonly CoopBundle Bundle = ReadBundle();
         internal static bool Managed => Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1";
         static string Home => Path.GetDirectoryName(Updates.Exe);
         internal static string Payload => Path.Combine(Home, "payload");
@@ -20,6 +39,15 @@ namespace RayTogether
                     throw new InvalidDataException("Choose a local RecompLauncher library.");
                 return Path.GetFullPath(path);
             }
+        }
+
+        internal static string Notice(Asset latest)
+        {
+            if (latest == null || !latest.Version.StartsWith("v", StringComparison.Ordinal) ||
+                !Version.TryParse(latest.Version.Substring(1), out var next) || next.Build < 0 ||
+                next.Revision >= 0 || next <= Version.Parse(Bundle.version.Substring(1)) ||
+                latest.Hash == Bundle.sha256) return null;
+            return $"Co-op: {Bundle.version} installed, {latest.Version} available. Check RecompLauncher for updates.";
         }
 
         // A null result opens the normal controls for hosting or Skip Easy Setup.
@@ -47,8 +75,16 @@ namespace RayTogether
                 install.SaveGame(Path.GetFullPath(folder));
             }
             if (prepare) Console.WriteLine("progress 0.35 Preparing the bundled co-op build");
+            bool direct = !prepare && pick != null && !args.Contains("--launcher");
+            // Direct Play never opens MainWindow. Overlap the bounded metadata request
+            // with local setup; Easy Setup itself always runs offline.
+            Task<string> notice = direct ? Updates.ManagedNotice() : null;
             bool current = install.PrepareBundle();
-            if (!prepare && (pick == null || args.Contains("--launcher"))) return null;
+            if (!prepare && !direct) return null;
+            if (direct && notice.GetAwaiter().GetResult() is string message &&
+                MessageBox.Show(message + "\n\nPlay the installed version now?", "Rayman 2 Online update",
+                                MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+                return 0;
             if (prepare) Console.WriteLine("progress 0.7 Verifying game files");
             var start = DateTime.UtcNow;
             using (var child = install.Start(prepare ? "prepare" : "play", Console.WriteLine))

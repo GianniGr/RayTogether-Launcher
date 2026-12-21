@@ -24,6 +24,8 @@ Use the **Windows x64 ZIP** with RecompLauncher. In **Easy Setup**, choose your 
 
 Starting from RecompLauncher (`RECOMPLAUNCHER=1`) uses its `recompdata` folder. This is separate from standalone saves and settings. Story backups use `OpenSpace-Coop/coop-saves` there; local crash reports are under `CrashReports`. RecompLauncher manages updates. The ZIP includes the matching [co-op build](https://github.com/GianniGr/rayman2-online), embedded Python and x86 runtime libraries. It includes no original game data. Both players need compatible co-op builds.
 
+On Play, RayTogether reads the latest public mod version from GitHub. If a newer version exists, the launcher shows both versions and directs you to RecompLauncher. Direct Play asks whether to continue with the installed version. A new bundle may still be awaiting review. If GitHub is unavailable, you can still play. Easy Setup uses the bundled files offline. Standalone downloads and self-updates are disabled in managed mode.
+
 Opening `RayTogether.exe` directly, including the copy in the ZIP, uses the regular standalone steps above. Windows x64 only; Linux, Proton and Steam Deck are untested.
 
 ## Crash reports
@@ -39,12 +41,18 @@ Opening a draft sends the listed details to GitHub through your browser. You dec
 Build on Windows with the .NET SDK and .NET Framework 4.8 targeting pack:
 
 ```powershell
-dotnet build -c Release
-pwsh -NoProfile -File package.ps1
-pwsh -NoProfile -File tests/recomplauncher.ps1
+pwsh -NoProfile -File tools/verify.ps1
 ```
 
-Packaging requires the Visual Studio x86 C++ redistributable files. To test Easy Setup locally, add `-Game "D:\Games\Rayman 2"` with your own GOG folder to the test command. On `main`, run the **RayTogether for Windows** workflow manually to publish a new project version. It checks the ZIP and validates the manifest before publishing. When updating bundled co-op, change the release URL and pinned hashes in `package.ps1` and `Installation.cs` together.
+Packaging requires the Visual Studio x86 C++ redistributable files. To test Easy Setup locally, run `pwsh -NoProfile -File tests/recomplauncher.ps1 -Game "D:\Games\Rayman 2"` with your own GOG folder.
+
+### Keeping the bundle current
+
+1. **Prepare multiplayer update** checks the latest public mod release hourly. You can also run it manually on `main`. For a newer release it updates [coop.json](coop.json), increments the launcher patch version, builds and tests the package, then creates a review branch and an issue linking to the PR form. No cross-repository write access is needed.
+2. **Open, review and merge the version PR.** Merging into `main` approves publication. Launcher-only releases also need a version bump in `RayTogether.csproj`. Direct pushes do not publish.
+3. **RayTogether for Windows** rebuilds and tests the merged version, uploads a draft, verifies all three GitHub asset digests and checks the mod release again before publishing automatically. RecompLauncher receives the bundle through its normal release checks. No separate Actions approval is required.
+
+The packager and executable use the same embedded version, build ID and SHA-256 from `coop.json`. A stale pin, changed asset under an existing tag, mismatched draft or newer merge stops publication. Inspect a failed run and its draft before retrying **RayTogether for Windows** on `main`. If a newer mod has appeared, review the newer bundle instead.
 
 RayTogether reads the latest stable GitHub Release from each repository. Source snapshots, drafts and prereleases are not installable builds.
 
@@ -53,4 +61,4 @@ RayTogether reads the latest stable GitHub Release from each repository. Source 
 | `GianniGr/RayTogether-Launcher` | `RayTogether.exe`, `RayTogether-v<version>-Windows-x64.zip` and `recomplauncher.json`. The ZIP also contains the manifest at its root. Use a tag matching the project version. |
 | `GianniGr/rayman2-online` | `OpenSpace-Coop-4P-<build>.zip` with the packaged client, host, Python entry points and `checksums.json` under `OpenSpace-Coop/`. The build ID is the first 12 hexadecimal characters of the SHA-256 of `checksums.json`. |
 
-Use one matching asset per release with a GitHub-provided SHA-256 digest. The launcher checks both feeds at startup and when you click refresh. **Update launcher** installs and restarts the launcher. Co-op updates install on the next **Play** or **Start server** when neither the game nor the server is running.
+Use one matching asset per release with a GitHub-provided SHA-256 digest. The standalone launcher checks both feeds at startup and when you click refresh. **Update launcher** installs and restarts the launcher. Co-op updates install on the next **Play** or **Start server** when neither the game nor the server is running.
