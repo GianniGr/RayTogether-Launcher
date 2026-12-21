@@ -3,6 +3,9 @@ name: RayTogether for Windows
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+    paths: [RayTogether.csproj, coop.json]
   workflow_dispatch:
 
 permissions:
@@ -10,6 +13,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'pull_request'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -18,17 +22,15 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build RayTogether.csproj -c Release --nologo
-      - run: ./package.ps1
-      - run: ./tests/recomplauncher.ps1
-      - run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/crash-reports.ps1
+      - run: ./tools/verify.ps1
 
   release:
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'GianniGr/RayTogether-Launcher'
+    concurrency: raytogether-release
     runs-on: windows-2022
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -36,25 +38,9 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build RayTogether.csproj -c Release --nologo
-      - run: ./package.ps1
-      - run: ./tests/recomplauncher.ps1
-      - name: Publish standalone and RecompLauncher builds
+      - run: ./tools/verify.ps1
+      - name: Verify merged version and publish both packages
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $exe = (Resolve-Path 'bin/Release/net48/RayTogether.exe').Path
-          $assembly = [Reflection.AssemblyName]::GetAssemblyName($exe)
-          if ($assembly.Name -ne 'RayTogether') { throw 'Unexpected launcher name.' }
-          $tag = 'v' + $assembly.Version.ToString(3)
-          $files = @($exe, "bin/Release/net48/RayTogether-$tag-Windows-x64.zip", "recomplauncher.json")
-          gh release create $tag @files --target $env:GITHUB_SHA --title "RayTogether $tag" --generate-notes --draft
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $assets = (gh release view $tag --json assets | ConvertFrom-Json).assets
-          foreach ($file in $files) {
-            $name = Split-Path $file -Leaf
-            $hash = (Get-FileHash -LiteralPath $file).Hash
-            if (($assets | Where-Object name -eq $name).digest -ne "sha256:$hash") { throw "Digest mismatch: $name" }
-          }
-          gh release edit $tag --draft=false --latest
+        run: ./tools/release.ps1

@@ -2,9 +2,20 @@
 # archives and the app-local x86 CRT accompany the standalone executable.
 param([string]$Crt)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/tools/coop.ps1"
+$coop = Assert-CurrentBundle
 $out = Join-Path $PSScriptRoot 'bin/Release/net48'
 $exe = Join-Path $out 'RayTogether.exe'
 $version = [Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString(3)
+if ($version -cne ([xml](Get-Content "$PSScriptRoot/RayTogether.csproj" -Raw)).Project.PropertyGroup.Version) {
+    throw 'Rebuild RayTogether.exe before packaging.'
+}
+$assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
+$reader = [IO.StreamReader]::new($assembly.GetManifestResourceStream('RayTogether.coop.json'))
+try {
+    $embedded = $reader.ReadToEnd() | ConvertFrom-Json
+    if (!(Test-CoopCurrent $embedded $coop)) { throw 'Rebuild RayTogether.exe with the current co-op bundle.' }
+} finally { $reader.Dispose() }
 $manifest = Join-Path $PSScriptRoot 'recomplauncher.json'
 $schema = 'https://raw.githubusercontent.com/elripalda/RecompLauncher/39e0b4fd68296cee0b7ff27b816951c43bff386c/docs/recomplauncher.schema.json'
 $json = Get-Content -Raw -LiteralPath $manifest
@@ -35,7 +46,7 @@ function Include-Archive($url, $hash) {
 try {
     New-Item -ItemType Directory -Force -Path "$stage/payload/x86", $cache | Out-Null
     Copy-Item $exe, $manifest $stage
-    Include-Archive 'https://github.com/GianniGr/rayman2-online/releases/download/v0.3.0/OpenSpace-Coop-4P-dc57d842cbaf.zip' '47401b4d193871e1882fdcba1dd5ab67726381594019caddec5aee5bb6a214ba'
+    Include-Archive (Get-CoopUrl $coop) $coop.sha256
     Include-Archive 'https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip' '76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0'
     foreach ($dll in 'msvcp140.dll','vcruntime140.dll') {
         $file = Join-Path $Crt $dll
@@ -49,9 +60,23 @@ try {
     }
     $zip = Join-Path $out "RayTogether-v$version-Windows-x64.zip"
     $tmp = "$stage.zip"
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $tmp)
+    # Keep the draft and the approval rebuild comparable across CI runs.
+    $archive = [IO.Compression.ZipFile]::Open($tmp, 'Create')
+    try {
+        foreach ($file in (Get-ChildItem $stage -File -Recurse | Sort-Object FullName)) {
+            $name = [IO.Path]::GetRelativePath($stage, $file.FullName).Replace('\','/')
+            $entry = $archive.CreateEntry($name)
+            $entry.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+            $stream = $entry.Open()
+            try {
+                $inputFile = $file.OpenRead()
+                try { $inputFile.CopyTo($stream) } finally { $inputFile.Dispose() }
+            } finally { $stream.Dispose() }
+        }
+    } finally { $archive.Dispose() }
     Move-Item $tmp $zip -Force
     Get-FileHash $exe,$manifest,$zip | Format-List Path,Hash
 } finally {
     if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    if (Test-Path "$stage.zip") { Remove-Item -LiteralPath "$stage.zip" -Force }
 }

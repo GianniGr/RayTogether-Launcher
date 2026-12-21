@@ -203,8 +203,8 @@ namespace RayTogether
         internal bool PrepareBundle()
         {
             if (!RecompLauncher.Managed) throw new InvalidOperationException();
-            const string hash = "47401b4d193871e1882fdcba1dd5ab67726381594019caddec5aee5bb6a214ba";
-            const string build = "dc57d842cbaf";
+            string hash = RecompLauncher.Bundle.sha256;
+            string build = RecompLauncher.Bundle.build;
             string payload = RecompLauncher.Payload;
             string archive = Path.Combine(payload, "OpenSpace-Coop-4P-" + build + ".zip");
             string runtime = Path.Combine(payload, Path.GetFileName(PythonUrl));

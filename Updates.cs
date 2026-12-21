@@ -71,12 +71,33 @@ namespace RayTogether
         internal static async Task<Asset> Latest(string repo)
         {
             if (RecompLauncher.Managed) return null;
-            using (var timeout = new CancellationTokenSource(8500))
-            using (var response = await Http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", timeout.Token))
+            return await Metadata(repo, 8500).ConfigureAwait(false);
+        }
+
+        // Read-only compatibility notice. Managed sessions never enter the
+        // standalone updater. Direct Play can call this on the WPF startup thread.
+        internal static async Task<string> ManagedNotice()
+        {
+            if (!RecompLauncher.Managed) return null;
+            try
+            {
+                return RecompLauncher.Notice(await Metadata(Mod, 2500).ConfigureAwait(false));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.Message);
+                return null; // Offline play and hosting remain available.
+            }
+        }
+
+        static async Task<Asset> Metadata(string repo, int milliseconds)
+        {
+            using (var timeout = new CancellationTokenSource(milliseconds))
+            using (var response = await Http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", timeout.Token).ConfigureAwait(false))
             {
                 if (response.StatusCode == HttpStatusCode.NotFound) return null;
                 response.EnsureSuccessStatusCode();
-                return Parse(repo, await response.Content.ReadAsStringAsync());
+                return Parse(repo, await response.Content.ReadAsStringAsync().ConfigureAwait(false));
             }
         }
 
