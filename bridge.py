@@ -165,8 +165,11 @@ def main(action, game, *options):
         if selected["State"] not in ("new", "continue") or selected.get("Identity", "new") != expected:
             raise ValueError("The selected story changed. Please select your save again.")
         mode = ["--story", "--campaign", str(save)]
+    # Older co-op packages have no in-game confirmation for a solo start.
+    lobby = getattr(host, "LauncherLobby", None)
+    minimum = "1" if getattr(lobby, "solo_confirmation", False) is True else "2"
     args = host.parse_args(mode + ["--bind", ip, "--port", port, "--capacity", capacity,
-                                  "--players", "2", "--stop-file", stop])
+                                  "--players", minimum, "--stop-file", stop])
     args.compatibility = compat
     args.session_status = True
     if not Path(stop).exists():

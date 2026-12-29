@@ -69,7 +69,7 @@
   </TextBlock>
   <Border Grid.Row="3" Background="#050A10" BorderBrush="#243143" BorderThickness="1" CornerRadius="10" Padding="13">
    <TextBox x:Name="Output" IsReadOnly="True" Background="Transparent" BorderThickness="0" FontFamily="Consolas" FontSize="13"
-    Foreground="#AFD5DF" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="Ready to host. The game starts when two players join.&#x0a;"/>
+    Foreground="#AFD5DF" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="Ready to host. Players sets the maximum number of people who can join.&#x0a;"/>
   </Border>
   <DockPanel Grid.Row="4" Margin="0,18,0,0">
    <Button x:Name="Start" DockPanel.Dock="Right" Style="{StaticResource Primary}" Width="151" Content="Start server" Click="ToggleServer"/>

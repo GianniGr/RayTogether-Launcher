@@ -34,14 +34,31 @@ try {
         if ((Get-FileHash $src).Hash -ne (Get-FileHash "$tmp\$file").Hash) { throw "Wrong $file" }
     }
     $spec = Get-Content "$tmp\recomplauncher.json" -Raw | ConvertFrom-Json
-    if ($spec.prepare.args[0] -ne '--prepare') { throw 'Expected setup mode' }
+    if (($spec.prepare.args -join ' ') -cne '--prepare --game={input:game}' -or
+        ($spec.start.args -join ' ') -cne '--game={input:game}') { throw 'Expected the Easy Setup folder in both commands' }
+    # RecompLauncher stores a zero-based choice index per setting ID. The old
+    # launch=1 meant Open RayTogether and must never turn into direct Play.
+    $startup = @($spec.settings | Where-Object label -CEQ 'On Play')
+    if ($startup.Count -ne 1 -or $startup[0].id -cne 'startup' -or $spec.settings.id -contains 'launch' -or
+        $startup[0].in -cne 'args' -or $startup[0].choices.Count -ne 2) { throw 'Incorrect On Play setting' }
+    $choices = $startup[0].choices
+    if ($choices[0].label -cne 'Open RayTogether' -or $choices[0].args.Count -ne 0 -or
+        $choices[1].label -cne 'Start Rayman 2' -or ($choices[1].args -join ' ') -cne '--direct-play') {
+        throw 'Expected launcher by default and direct Play by request'
+    }
     $invalid = Run-Managed @('--prepare',"--game=$tmp") 10
     if ($invalid -notmatch 'wrong-input game' -or (Test-Path "$data\game.txt")) { throw 'Incorrect invalid-input result.' }
     $null = Run-Managed @('--apply','42','fake') 11
     'PASS Windows ZIP, managed update refusal and wrong-input response'
     if ($Game) {
         $prepare = @($spec.prepare.args | ForEach-Object { $_.Replace('{input:game}', $Game) })
-        $first = Run-Managed $prepare 0
+        # A previous EXE-only install could remember the chosen folder but
+        # failed before setup finished. Supply the ZIP in place and retry.
+        Rename-Item "$tmp\payload" 'held-payload'
+        $null = Run-Managed $prepare 11
+        if ([IO.File]::ReadAllText("$data\game.txt") -cne [IO.Path]::GetFullPath($Game)) { throw 'Lost Easy Setup input' }
+        Rename-Item "$tmp\held-payload" 'payload'
+        $first = Run-Managed @('--prepare') 0
         if ($first -notmatch 'progress 1 Ready to play') { throw $first }
         foreach ($file in $spec.prepare.done) {
             if (!(Test-Path $file.Replace('{data}',$data))) { throw "Missing $file" }
@@ -51,7 +68,7 @@ try {
         [IO.Directory]::CreateDirectory($profile) | Out-Null
         Set-Content "$profile\player.ini" "[Client]`r`nWindowed=1`r`nResolution=1" -Encoding ASCII
         Set-Content "$kit\coop-saves\sentinel" 'retain' -Encoding ASCII
-        $second = Run-Managed @('--prepare') 0
+        $second = Run-Managed $prepare 0
         if ($second -notmatch 'progress 1 Already built' -or (Get-Content "$kit\coop-saves\sentinel") -ne 'retain') {
             throw "Repeat setup failed: $second"
         }
@@ -74,7 +91,7 @@ assert Path(env["OSO_PROFILE"]) == Path.cwd() / "profile-player.txt"
             $env:LOCALAPPDATA = $previousLocal
             Pop-Location
         }
-        'PASS real GOG setup, compatibility, retained save, repeat setup, profile and embedded server imports'
+        'PASS missing bundle recovery in place, real GOG setup, compatibility, retained save, repeat setup, profile and embedded server imports'
         # Stop at run_client in this disposable copy. The real EXE, bridge,
         # validation and play.py prepare the private folder. The test interpreter
         # also blocks all subprocess launches before the bridge can import play.
@@ -105,7 +122,7 @@ net.menu_host.run_client = run_client
         & "$runtime\python.exe" -E -s -B -u -X utf8 -c 'import net.menu_host; assert net.menu_host.run_client.__module__ == "sitecustomize"'
         if ($LASTEXITCODE) { throw 'Direct Play probe was not installed.' }
         $play = @($spec.start.args | ForEach-Object { $_.Replace('{input:game}', $Game) })
-        $direct = Run-Managed $play 23
+        $direct = Run-Managed ($play + $choices[1].args) 23
         if ($direct -notmatch 'Verified direct Play' -or (Get-ChildItem "$data\cache" -Filter 'oso-play-*')) {
             throw "Direct Play failed: $direct"
         }

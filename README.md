@@ -6,27 +6,31 @@ Windows launcher for Rayman co-op. Rayman 2 uses your installed GOG game data. R
 
 **[Download RayTogether.exe for Windows](https://github.com/GianniGr/RayTogether-Launcher/releases/latest/download/RayTogether.exe)**
 
-1. Run `RayTogether.exe` from a writable folder on 64-bit Windows with .NET Framework 4.8.
+1. Run `RayTogether.exe` from a writable folder on **64-bit Windows 10 or newer** with .NET Framework 4.8.
 2. Click **Set up game** and select `Rayman2.exe` in the GOG installation. **Game folders** shows both games and remembers their paths separately. Setting a Rayman 3 path does not enable multiplayer yet.
 3. Click **Play**. RayTogether downloads the co-op build from GitHub, checks the package and sets up missing prerequisites. A compatible build must be published before the first installation. Once installed, the game can launch even if GitHub is unavailable.
 
-For **Host server**, choose a shared LAN/VPN address, TCP port, story and capacity. Click **Start server** and wait for `READY`. In **Play → Multiplayer → Join Game**, enter `127.0.0.1` on the host PC. Friends use the selected **Host IP**. Everyone uses the same TCP port. Choosing **This PC only** disables remote connections.
+For **Host server**, choose a shared LAN/VPN address, TCP port, story and capacity. Click **Start server** and wait for `READY`. On the host PC, choose **Play → Multiplayer → My Server → Join**. Friends choose **Join Game** and enter the selected **Host IP**. Everyone uses the same TCP port. Choosing **This PC only** disables remote connections.
 
 The save selector reads the mod’s own co-op saves and initially selects the most recently saved playable story. The percentage is Yellow Lums collected out of 1,000, shown when the save has that information. Story completion is separate. **Quick Play** does not use a story slot.
 
-Two players are needed to start. The server runs separately from the game. Closing the launcher window while hosting sends it to the system tray; use **Stop server** to shut it down.
+**Players** sets the maximum party size (2–4). On compatible builds, you can start alone. Choose **Start Game** in the lobby and confirm **Yes** when asked “Are you sure you want to play alone?” The default is **No**. Older builds require two players to start. The server runs separately from the game. Closing the launcher window while hosting sends it to the system tray; use **Stop server** to shut it down.
 
 The launcher stores the selected folder in `%LOCALAPPDATA%\RayTogether\game.txt`. Back up `OpenSpace-Coop\coop-saves` under that directory while hosting is stopped. Updates preserve saves, controller mappings and player profiles. If needed, a private Python runtime is installed there from python.org. The Microsoft Visual C++ x86 installer may request elevation. Artwork is cached from GOG.
 
 ## RecompLauncher
 
-Use the **Windows x64 ZIP** with RecompLauncher. In **Easy Setup**, choose your GOG Rayman 2 installation folder containing `Rayman2.exe`, `DLL` and `Data`. Leave the original installation in place. **Play** starts Rayman 2 directly. To run a dedicated server, set **On Play → Open RayTogether**. Skipping Easy Setup also opens RayTogether. Display mode, resolution and audio are available on the game page.
+Use the **Windows x64 ZIP** with RecompLauncher. In **Easy Setup**, choose your GOG Rayman 2 installation folder containing `Rayman2.exe`, `DLL` and `Data`. Leave the original installation in place. **Play** opens RayTogether with that folder already selected. Choose **Play** or **Host server**. If you skip Easy Setup, you can select the game folder in RayTogether.
+
+To go straight to the game after Easy Setup, choose **Game Settings → On Play → Start Rayman 2**. Choose **Open RayTogether** to bring back the launcher. Upgrading from v0.1.5 resets **On Play** to **Open RayTogether**. Display mode, resolution and audio are also available on the game page.
+
+**Easy Setup failed on an older install?** Some RecompLauncher installs of v0.1.5 received only `RayTogether.exe`. Use **Updates → Update** to get the complete Windows ZIP, then finish **Easy Setup** if prompted. Keep your existing installation and `recompdata` folder. You can check the package name under **Manage → Installed version**.
 
 Starting from RecompLauncher (`RECOMPLAUNCHER=1`) uses its `recompdata` folder. This is separate from standalone saves and settings. Story backups use `OpenSpace-Coop/coop-saves` there; local crash reports are under `CrashReports`. RecompLauncher manages updates. The ZIP includes the matching [co-op build](https://github.com/GianniGr/rayman2-online), embedded Python and x86 runtime libraries. It includes no original game data. Both players need compatible co-op builds.
 
 On Play, RayTogether reads the latest public mod version from GitHub. If a newer version exists, the launcher shows both versions and directs you to RecompLauncher. Direct Play asks whether to continue with the installed version. A new bundle may still be awaiting review. If GitHub is unavailable, you can still play. Easy Setup uses the bundled files offline. Standalone downloads and self-updates are disabled in managed mode.
 
-Opening `RayTogether.exe` directly, including the copy in the ZIP, uses the regular standalone steps above. Windows x64 only; Linux, Proton and Steam Deck are untested.
+Opening `RayTogether.exe` directly, including the copy in the ZIP, uses the regular standalone steps above. The launcher supports 64-bit Windows 10 or newer. Linux, Proton and Steam Deck are untested.
 
 ## Crash reports
 
