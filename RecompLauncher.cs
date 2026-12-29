@@ -75,7 +75,9 @@ namespace RayTogether
                 install.SaveGame(Path.GetFullPath(folder));
             }
             if (prepare) Console.WriteLine("progress 0.35 Preparing the bundled co-op build");
-            bool direct = !prepare && pick != null && !args.Contains("--launcher");
+            // Easy Setup passes the game folder for both Play choices. Only an
+            // explicit opt-in skips the window with the dedicated server controls.
+            bool direct = !prepare && pick != null && args.Contains("--direct-play") && !args.Contains("--launcher");
             // Direct Play never opens MainWindow. Overlap the bounded metadata request
             // with local setup; Easy Setup itself always runs offline.
             Task<string> notice = direct ? Updates.ManagedNotice() : null;

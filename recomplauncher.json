@@ -28,13 +28,13 @@
   ],
   "settings": [
     {
-      "id": "launch",
+      "id": "startup",
       "label": "On Play",
-      "help": "Open RayTogether to host a dedicated server or manage game folders.",
+      "help": "Open RayTogether to play or host a dedicated server. Choose Start Rayman 2 to skip the launcher.",
       "in": "args",
       "choices": [
-        { "label": "Start Rayman 2", "args": [] },
-        { "label": "Open RayTogether", "args": ["--launcher"] }
+        { "label": "Open RayTogether", "args": [] },
+        { "label": "Start Rayman 2", "args": ["--direct-play"] }
       ]
     },
     {
@@ -94,7 +94,7 @@
   ],
   "looks": { "allowed": false, "reason": "RayTogether starts the OpenGL game in a separate private folder." },
   "mods": false,
-  "system": { "minimum": { "os": "64-bit Windows with .NET Framework 4.8" } },
+  "system": { "minimum": { "os": "64-bit Windows 10 or newer with .NET Framework 4.8" } },
   "exit_codes": {
     "10": "Select your complete GOG installation of Rayman 2 in Easy Setup.",
     "11": "Check the Windows x64 package and run Easy Setup again.",

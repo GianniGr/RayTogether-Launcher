@@ -31,7 +31,8 @@ if ([version]$public.TrimStart('v') -ge [version]$tag.Substring(1)) { throw 'Ref
 $releases = gh release list --limit 100 --json tagName,isDraft | ConvertFrom-Json
 $existing = @($releases | Where-Object tagName -CEQ $tag)
 if (!$existing.Count) {
-    $notes = "The RecompLauncher Windows x64 ZIP includes [Rayman 2 Online $($pin.version)](https://github.com/GianniGr/rayman2-online/releases/tag/$($pin.version)). Standalone users can use RayTogether.exe."
+    $notes = "Requires 64-bit Windows 10 or newer and .NET Framework 4.8. The RecompLauncher Windows x64 ZIP includes [Rayman 2 Online $($pin.version)](https://github.com/GianniGr/rayman2-online/releases/tag/$($pin.version)). Standalone users can use RayTogether.exe."
+    $notes += "`n`n**RecompLauncher:** Use **Update** to get the complete Windows ZIP, even if an earlier EXE-only install failed. Finish **Easy Setup** if prompted. **Play** opens RayTogether so you can play or host a dedicated server. For direct launch, select **Game Settings > On Play > Start Rayman 2**."
     gh release create $tag @files --target $env:GITHUB_SHA --title "RayTogether $tag" --notes $notes --generate-notes --draft
 } elseif (!$existing[0].isDraft) {
     throw "RayTogether $tag is already published."

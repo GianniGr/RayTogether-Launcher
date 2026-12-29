@@ -59,6 +59,35 @@ try {
     if ($prepare.Invoke($install,@()) -or !$prepare.Invoke($install,@())) { throw 'Fresh or repeat install failed' }
     if ((Get-Content "$kit\build.txt" -Raw) -cne $pin.build -or
         (Get-Content "$kit\archive.sha256" -Raw) -cne $pin.sha256) { throw 'Wrong installed mod' }
+
+    # Exercise App.OnStartup's managed handoff without showing a window.
+    # Only the file names are needed. No game data or playable executable.
+    $game = "$tmp\Fixture Game"
+    foreach ($name in 'Rayman2.exe','ubi.ini','DLL/Snd_Cpa.ini','Data/Game.dsb','Data/Textures.cnt','Data/Vignette.cnt',
+            'Data/World/Levels/Fix.sna','Data/World/Levels/Jail_10/Jail_10.sna','Data/World/Levels/Jail_20/Jail_20.sna',
+            'Data/World/Levels/Water_10/Water_10.sna','Data/Options/.empty','Data/World/Sound/.empty') {
+        $null = [IO.Directory]::CreateDirectory((Split-Path "$game\$name"))
+        [IO.File]::WriteAllText("$game\$name",'')
+    }
+    $spec = Get-Content "$tmp\recomplauncher.json" -Raw | ConvertFrom-Json
+    $start = @($spec.start.args | ForEach-Object { $_.Replace('{input:game}', $game) })
+    $choices = ($spec.settings | Where-Object id -CEQ 'startup').choices
+    $run = $managed.GetMethod('Run',$static)
+    function Expect-Launcher([string[]]$Arguments) {
+        $call = [object[]]::new(2)
+        $call[0] = $install
+        $call[1] = $Arguments
+        if ($null -ne $run.Invoke($null,$call)) { throw "Expected the main window for $Arguments" }
+    }
+    Expect-Launcher $choices[1].args  # Easy Setup skipped: no game folder
+    Expect-Launcher $start           # No On Play choice saved
+    if (!$type.GetProperty('Ready',$instance).GetValue($install) -or [IO.File]::ReadAllText("$data\game.txt") -cne $game) {
+        throw 'The launcher would ask for the game folder again'
+    }
+    Expect-Launcher ($start + $choices[0].args)
+    Expect-Launcher ($start + '--launcher')  # v0.1.5
+    'PASS default and explicit launcher, legacy setting, skipped setup and Easy Setup folder handoff'
+
     # Install the real historical bundle into a second isolated library.
     $previous = 'dc57d842cbaf'
     $hash = '47401b4d193871e1882fdcba1dd5ab67726381594019caddec5aee5bb6a214ba'
