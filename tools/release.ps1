@@ -32,6 +32,13 @@ $releases = gh release list --limit 100 --json tagName,isDraft | ConvertFrom-Jso
 $existing = @($releases | Where-Object tagName -CEQ $tag)
 if (!$existing.Count) {
     $notes = "Requires 64-bit Windows 10 or newer and .NET Framework 4.8. The RecompLauncher Windows x64 ZIP includes [Rayman 2 Online $($pin.version)](https://github.com/GianniGr/rayman2-online/releases/tag/$($pin.version)). Standalone users can use RayTogether.exe."
+    if ($tag -ceq 'v0.1.7') {
+        $notes += "`n`n**Changes since v0.1.6:**`n`n- Opening RayTogether through RecompLauncher now shows the Rayman 2 and Rayman 3 banners and library icons. RayTogether caches the GOG artwork for offline use. You can play or host while it loads. Rayman 3 remains a preview."
+        $notes += "`n- **Download ZIP** now includes server reports on the host PC. After an unexpected stop, choose the **Server** report for **Host server** or **Multiplayer > Host Game**. Open ``crash.txt`` for the level, tick, exit codes and failure reason when available. Automatic restart attempts are labeled separately. In-game reports become available when that server closes and cover up to four engine failures in the last 64 KiB of the server log. A notice stays on the Rayman 2 page until dismissed."
+        $notes += "`n- Choose from the ten most recent game and server reports, including after a restart. **Report server issue** opens a GitHub draft after confirmation. Nothing is uploaded automatically. Reports exclude player names, addresses, local paths and saves."
+        $notes += "`n- RecompLauncher can now finish Easy Setup and start Play even if the crash reports folder is unavailable."
+        $notes += "`n- The bundle updates Rayman 2 Online from v0.5.0 to v0.5.1. You can continue your Story. Back up the host's ``coop-saves`` folder first and have everyone update before joining. The two game versions cannot play together."
+    }
     $notes += "`n`n**RecompLauncher:** Use **Update** to get the complete Windows ZIP, even if an earlier EXE-only install failed. Finish **Easy Setup** if prompted. **Play** opens RayTogether so you can play or host a dedicated server. For direct launch, select **Game Settings > On Play > Start Rayman 2**."
     gh release create $tag @files --target $env:GITHUB_SHA --title "RayTogether $tag" --notes $notes --generate-notes --draft
 } elseif (!$existing[0].isDraft) {

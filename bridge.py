@@ -1,7 +1,9 @@
 """Use the installed mod's own validation, shared save slots and host API."""
 import asyncio
+from contextlib import contextmanager
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -32,6 +34,116 @@ LEVELS = {
         ("End_10", "Ending"), ("Staff_10", "Credits"),
     ) for code in codes.split()
 }
+
+
+def menu_report(log, port, code):
+    """One served Host Game, after the child has exited, before sandbox cleanup.
+
+    The supervisor creates stopN only when it asks the live server to stop.
+    No player profile, link history or other launch's files are consulted.
+    """
+    match = re.fullmatch(r"server([0-9]+)\.log", log.name)
+    if not match or not isinstance(code, int) or not 1 <= port <= 65535:
+        return
+    requested = log.with_name("stop" + match[1]).is_file()
+    rows = []
+    # READY can precede both the supervisor's first poll and a long session.
+    # Confirm the exact port from this launch, even when the child already died.
+    with log.open("rb") as stream:
+        head = stream.read(65536)
+        size = stream.seek(0, 2)
+        if size <= len(head):
+            tail = head
+        else:
+            stream.seek(size - 65537)
+            # Drop a partial line, retaining a row exactly at the boundary.
+            tail = stream.read(65537).partition(b"\n")[2]
+    ready = re.compile(rb"(?m)^READY " + str(port).encode("ascii") + rb"\r?\n")
+    bound = ready.search(tail)
+    if bound:
+        tail = tail[bound.end():]
+    elif not ready.search(head):
+        return
+    # A final partial write is not a completion or an engine diagnosis.
+    for raw in tail.split(b"\n")[:-1]:
+        if len(raw) > 512:
+            continue
+        line = raw.rstrip(b"\r").decode("ascii", "replace")
+        if line == "Campaign complete. Shared progress saved.":
+            rows.append(line)
+            continue
+        change = re.fullmatch(r"Changing level (\w+) -> (\w+)", line)
+        if change and change[1].lower() in LEVELS and change[2].lower() in LEVELS:
+            rows.append(line)
+            continue
+        if re.fullmatch(r"(?:Starting [A-Za-z0-9_]+|CAMPAIGN [0-9]{1,10} [A-Za-z0-9_]+ [0-9]{1,10})", line):
+            if line.split()[-1 if line.startswith("Starting ") else -2].lower() in LEVELS:
+                rows.append(line)
+            continue
+        if line.startswith("HOST ENDED "):
+            # Do not forward the exception address, module or arbitrary text.
+            hit = re.fullmatch(r"(HOST ENDED [0-9-]{10} [0-9:]{8} ([A-Za-z0-9_]{1,16}) "
+                               r"[0-9]{1,10} 0x[0-9a-fA-F]{8}) (.*)", line)
+            if hit and hit[2].lower() in LEVELS:
+                reason = re.match(r"(?:REJECT (?:COLLECTIBLES|PLAYER|HEALTH|WIPE|PREVIOUS|OPENING|OPENING_PARTY|"
+                                  r"OPENING_IDENTITY|ESCORT_AWARDS|PREVIEW_LAYOUT|COUNT_LATE|COUNT_LAYOUT|"
+                                  r"COUNT_PENDING|COUNT_UNREAD|COUNT_DIFFERS|COUNT_UNSEEN|COUNT_SPLIT|"
+                                  r"LEDGER_FILE|LEDGER_FIT)|CRASH: exception (?:0x)?[0-9A-Fa-f]{8})\b", hit[3])
+                again = ", started again" if line.endswith(", started again") else ""
+                rows.append(hit[1] + " " + (reason[0] if reason else "no reason written") + again)
+                continue
+        for category in ("The engine rejected the campaign rules", "Snapshot relay stopped",
+                         "No world progress", "Engine exceeded the active session timeout",
+                         "The engine did not emit snapshots", "Timed out publishing seats",
+                         "Invalid engine boundary", "Checkpoint", "Wipe", "Cannot lock",
+                         "Unexpected map boundary", "Invalid map entry", "No valid saved checkpoint",
+                         "Cannot save the Story ending", "No game exit after 30 s.", "[Errno 28]", "[WinError 112]"):
+            if line.startswith(category):
+                rows.append(category)
+                break
+    print("RT-MENU BEGIN", flush=True)
+    # Keep a restart visible even if the host goes on through many level changes.
+    endings = [i for i, row in enumerate(rows) if row.startswith("HOST ENDED ")][-4:]
+    for i, row in enumerate(rows):
+        if i in endings or (i >= len(rows)-12 and not row.startswith("HOST ENDED ")):
+            print("RT-MENU", row, flush=True)
+    print("RT-MENU END", "STOP" if requested else "EXIT", f"{code & 0xffffffff:08X}", flush=True)
+
+
+@contextmanager
+def watch_menu(root):
+    # The supervisor keeps its own link history only if it polled READY while
+    # the child was alive. Check the log at teardown in either case. Leave its
+    # stop, wait, job ownership and keep_ends callback intact.
+    if not (root / "net/menu_host.py").is_file():
+        yield
+        return
+    from net import menu_host
+    supervisor = getattr(menu_host, "MenuHost", None)
+    stop = getattr(supervisor, "_stop", None)
+    if not callable(stop):
+        yield
+        return
+
+    def observed(host):
+        child = getattr(host, "process", None)
+        log = getattr(host, "log", None)
+        marker = getattr(host, "stop_file", None)
+        port = getattr(host, "port", None)
+        result = stop(host)
+        try:
+            if (child is not None and log is not None and log.parent == host.folder
+                    and marker == log.with_name("stop" + log.stem[6:])):
+                menu_report(log, port, child.returncode)
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass  # Diagnostics must not change the game's return or shutdown.
+        return result
+
+    supervisor._stop = observed
+    try:
+        yield
+    finally:
+        supervisor._stop = stop
 
 
 def describe(path):
@@ -138,6 +250,9 @@ def main(action, game, *options):
         return 10
     if action == "prepare":
         return 0
+    version = getattr(launch, "MOD_VERSION", "")
+    if isinstance(version, str) and re.fullmatch(r"v[0-9]{1,5}(?:\.[0-9]{1,5}){2}", version):
+        print("RT-MOD", version, flush=True)
     if action == "play":
         # play.main returns the unsigned Windows game exit code. Sending it
         # through sys.exit unchanged loses native exceptions as 0xffffffff.
@@ -145,7 +260,8 @@ def main(action, game, *options):
         previous = sys.argv
         try:
             sys.argv = ["play.py", "--compatibility", compat]
-            result = play.main()
+            with watch_menu(root):
+                result = play.main()
         finally:
             sys.argv = previous
         if result is None:

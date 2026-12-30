@@ -11,12 +11,13 @@ using System.Windows;
 
 namespace RayTogether
 {
-    // Keep reports outside the replaceable kit. Never collect stdout, paths,
+    // Keep reports outside the replaceable kit. Never collect raw stdout, paths,
     // environment variables, profiles, saves, memory or connection details.
     internal sealed class CrashReports
     {
         readonly string folder;
         const int Keep = 10;
+        static readonly object Archives = new object();
 
         internal CrashReports(string root) { folder = Path.Combine(root, "CrashReports"); }
 
@@ -46,17 +47,29 @@ namespace RayTogether
 
         string[] Files() => !Directory.Exists(folder) ? Array.Empty<string>() :
             Directory.GetFiles(folder, "Rayman2-*.zip")
-                .Where(f => Regex.IsMatch(Path.GetFileName(f), @"\ARayman2-\d{8}-\d{6}-[0-9a-f]{32}\.zip\z"))
-                .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+                .Where(f => Regex.IsMatch(Path.GetFileName(f), @"\ARayman2-(?:Server-)?[0-9]{8}-[0-9]{6}-[0-9a-f]{32}\.zip\z"))
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .ThenByDescending(Path.GetFileName, StringComparer.Ordinal).ToArray();
 
-        internal string Latest()
+        internal string[] Recent()
         {
-            try { return Files().FirstOrDefault(); }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
+            try { lock (Archives) return Files().Take(Keep).ToArray(); }
+            catch (IOException) { return Array.Empty<string>(); }
+            catch (UnauthorizedAccessException) { return Array.Empty<string>(); }
         }
 
-        static string Draft(string repository, string title, string summary, string question)
+        internal string Latest() => Recent().FirstOrDefault();
+
+        internal static bool IsServer(string path) =>
+            path != null && Path.GetFileName(path).StartsWith("Rayman2-Server-", StringComparison.Ordinal);
+
+        internal static void Copy(string file, string destination)
+        {
+            if (!string.Equals(file, destination, StringComparison.OrdinalIgnoreCase))
+                File.Copy(file, destination, true);
+        }
+
+        internal static string Draft(string repository, string title, string summary, string question)
         {
             string body = summary + "\n\n" + question +
                 "\n\nPlease omit player names, IP addresses, local paths and saves.";
@@ -79,7 +92,9 @@ namespace RayTogether
                     var buffer = new char[2049];
                     int count = reader.ReadBlock(buffer, 0, buffer.Length);
                     var lines = new string(buffer, 0, count).Replace("\r\n", "\n").Split('\n');
-                    if (count > 2048 || lines.Length != 10 || lines[0] != "RayTogether / Rayman 2 crash report" ||
+                    if (count > 2048) throw new InvalidDataException("Unexpected report size.");
+                    if (lines[0] == ServerReport.Title) return ServerReport.Draft(lines);
+                    if (lines.Length != 10 || lines[0] != "RayTogether / Rayman 2 crash report" ||
                         !Regex.IsMatch(lines[3], @"\AExit code: 0x[0-9A-F]{8}\z") ||
                         !Regex.IsMatch(lines[5], @"\ACo-op build: (?:[a-f0-9]{12}|unknown)\z") ||
                         !Regex.IsMatch(lines[6], @"\ALauncher: [0-9]{1,5}(?:\.[0-9]{1,5}){2}\z") ||
@@ -165,8 +180,14 @@ namespace RayTogether
                 "Dedicated server running at exit: " + hosting,
                 ""
             });
+            return Save(text, false);
+        }
+
+        internal string Save(string text, bool server)
+        {
+            if (Encoding.UTF8.GetByteCount(text) > 2048) throw new InvalidDataException("Unexpected report size.");
             Directory.CreateDirectory(folder);
-            string name = "Rayman2-" + now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
+            string name = (server ? "Rayman2-Server-" : "Rayman2-") + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
                 + "-" + Guid.NewGuid().ToString("N") + ".zip";
             string file = Path.Combine(folder, name);
             string partial = file + ".part";
@@ -175,15 +196,18 @@ namespace RayTogether
                 using (var zip = ZipFile.Open(partial, ZipArchiveMode.Create))
                 using (var writer = new StreamWriter(zip.CreateEntry("crash.txt").Open(), new UTF8Encoding(false)))
                     writer.Write(text);
-                File.Move(partial, file);
+                lock (Archives)
+                {
+                    File.Move(partial, file);
+                    try
+                    {
+                        foreach (string old in Files().Skip(Keep)) File.Delete(old);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
             finally { if (File.Exists(partial)) File.Delete(partial); }
-            try
-            {
-                foreach (string old in Files().Where(p => p != file).Skip(Keep - 1)) File.Delete(old);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
             return file;
         }
     }
