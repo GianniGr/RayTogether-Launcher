@@ -45,15 +45,29 @@ namespace RayTogether
             }
         }
 
-        string[] Files() => !Directory.Exists(folder) ? Array.Empty<string>() :
+        // A game crash and server exit can have the same file timestamp. Store
+        // their publication order in the name so it survives a launcher restart.
+        // Only older reports need the file time and name as a fallback.
+        static readonly Regex ArchiveName = new Regex(
+            @"\ARayman2-(?:Server-)?[0-9]{8}-[0-9]{6}-(?:[0-9a-f]{32}|p([0-9]{14})-[0-9a-f]{16})\.zip\z");
+
+        (string Path, long Order)[] Files() =>
             Directory.GetFiles(folder, "Rayman2-*.zip")
-                .Where(f => Regex.IsMatch(Path.GetFileName(f), @"\ARayman2-(?:Server-)?[0-9]{8}-[0-9]{6}-[0-9a-f]{32}\.zip\z"))
-                .OrderByDescending(File.GetLastWriteTimeUtc)
-                .ThenByDescending(Path.GetFileName, StringComparer.Ordinal).ToArray();
+                .Select(path => (Path: path, Match: ArchiveName.Match(Path.GetFileName(path))))
+                .Where(item => item.Match.Success)
+                .Select(item => (item.Path, Order: item.Match.Groups[1].Success
+                    ? long.Parse(item.Match.Groups[1].Value, CultureInfo.InvariantCulture) : 0L))
+                .OrderByDescending(item => item.Order)
+                .ThenByDescending(item => item.Order == 0 ? File.GetLastWriteTimeUtc(item.Path) : DateTime.MinValue)
+                .ThenByDescending(item => Path.GetFileName(item.Path), StringComparer.Ordinal).ToArray();
 
         internal string[] Recent()
         {
-            try { lock (Archives) return Files().Take(Keep).ToArray(); }
+            try
+            {
+                lock (Archives)
+                    return Directory.Exists(folder) ? Files().Take(Keep).Select(item => item.Path).ToArray() : Array.Empty<string>();
+            }
             catch (IOException) { return Array.Empty<string>(); }
             catch (UnauthorizedAccessException) { return Array.Empty<string>(); }
         }
@@ -187,10 +201,8 @@ namespace RayTogether
         {
             if (Encoding.UTF8.GetByteCount(text) > 2048) throw new InvalidDataException("Unexpected report size.");
             Directory.CreateDirectory(folder);
-            string name = (server ? "Rayman2-Server-" : "Rayman2-") + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
-                + "-" + Guid.NewGuid().ToString("N") + ".zip";
-            string file = Path.Combine(folder, name);
-            string partial = file + ".part";
+            string id = Guid.NewGuid().ToString("N");
+            string partial = Path.Combine(folder, id + ".part");
             try
             {
                 using (var zip = ZipFile.Open(partial, ZipArchiveMode.Create))
@@ -198,17 +210,26 @@ namespace RayTogether
                     writer.Write(text);
                 lock (Archives)
                 {
+                    var previous = Files();
+                    long order = previous.Length == 0 ? 1 : previous[0].Order + 1;
+                    if (order > 99999999999999L) throw new IOException("Report sequence exhausted.");
+                    // Keep the old path length and a random suffix. The move
+                    // publishes one completed ZIP before any older file is removed.
+                    string name = (server ? "Rayman2-Server-" : "Rayman2-")
+                        + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
+                        + "-p" + order.ToString("D14", CultureInfo.InvariantCulture) + "-" + id.Substring(16) + ".zip";
+                    string file = Path.Combine(folder, name);
                     File.Move(partial, file);
                     try
                     {
-                        foreach (string old in Files().Skip(Keep)) File.Delete(old);
+                        foreach (var old in previous.Skip(Keep - 1)) File.Delete(old.Path);
                     }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
+                    return file;
                 }
             }
             finally { if (File.Exists(partial)) File.Delete(partial); }
-            return file;
         }
     }
 }

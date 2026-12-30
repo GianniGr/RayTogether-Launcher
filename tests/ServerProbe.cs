@@ -54,17 +54,19 @@ public sealed class ServerProbe : IDisposable
         Release.Dispose();
     }
 
-    public static void Overlap(object a, object b, string server, string game)
+    public static string[] Overlap(object a, object b, string server, string game)
     {
         var save = a.GetType().GetMethod("Save", Methods);
         var recent = a.GetType().GetMethod("Recent", Methods);
+        var published = new string[40];
         Parallel.For(0, 40, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
         {
             bool host = i % 2 == 0;
             object reports = host ? a : b;
-            save.Invoke(reports, new object[] { host ? server : game, host });
+            published[i] = (string)save.Invoke(reports, new object[] { host ? server : game, host });
             string[] view = (string[])recent.Invoke(reports, new object[0]);
             if (view.Length != 10) throw new InvalidDataException("Incorrect archive cap");
         });
+        return published;
     }
 }

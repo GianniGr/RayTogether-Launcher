@@ -37,7 +37,7 @@ function End-Host($Observer, [int]$Code, [bool]$Requested = $false) {
 }
 function Latest-Report { $latest.Invoke($reports, @()) }
 function Read-Report([string]$File) {
-    if (!$File -or (Split-Path $File -Leaf) -cnotmatch '^Rayman2-Server-\d{8}-\d{6}-[a-f0-9]{32}\.zip$') { throw 'No server ZIP' }
+    if (!$File -or (Split-Path $File -Leaf) -cnotmatch '^Rayman2-Server-[0-9]{8}-[0-9]{6}-(?:[a-f0-9]{32}|p[0-9]{14}-[a-f0-9]{16})\.zip$') { throw 'No server ZIP' }
     $zip = [IO.Compression.ZipFile]::OpenRead($File)
     try {
         if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -cne 'crash.txt' -or
@@ -57,6 +57,15 @@ function Expect([string]$Text, [string[]]$Fields) {
     foreach ($field in $Fields) {
         if (!$Text.Contains($field)) { throw "Missing $field in $Text" }
     }
+}
+function Expect-Exit($Observer, [int]$Code, [string[]]$Fields) {
+    $prior = @($recent.Invoke($reports,@()))
+    $message = End-Host $Observer $Code $true
+    if ($message -notlike '*A server report is ready.') { throw "No report for exit ${Code}: $message" }
+    $written = @(Get-ChildItem "$tmp\CrashReports\*.zip" | Where-Object { $_.FullName -notin $prior })
+    if ($written.Count -ne 1) { throw "Expected one new report for exit $Code" }
+    Expect (Read-Report $written[0].FullName) $Fields
+    if ((Latest-Report) -cne $written[0].FullName) { throw "Latest missed the new report for exit $Code" }
 }
 function Bad-Draft([string]$Text, [string]$Damage = '') {
     [IO.File]::WriteAllText("$tmp\edit\crash.txt", $Text)
@@ -221,13 +230,11 @@ try {
     if ((End-Host $o 0) -or (Latest-Report) -ne $recovery) { throw 'Recovery mislabeled as terminal' }
     $o = New-Observer
     Feed $o @('READY 12345', $crash)
-    if (!(End-Host $o 1 $true)) { throw 'Stop hid a real failure' }
-    Expect (Read-Report (Latest-Report)) @('Host engine stopped','Exception 0xC0000005')
+    Expect-Exit $o 1 @('Host engine stopped','Exception 0xC0000005')
     foreach ($code in 1,-1,2,-1073741819) {
         $o = New-Observer
         Feed $o @('READY 12345','Starting Learn_31', $private)
-        if (!(End-Host $o $code $true)) { throw "Nonzero exit $code lost to Stop" }
-        Expect (Read-Report (Latest-Report)) @('Server exited unexpectedly','Reason: unknown',('Server exit: 0x{0:X8}' -f $code))
+        Expect-Exit $o $code @('Server exited unexpectedly','Reason: unknown',('Server exit: 0x{0:X8}' -f $code))
     }
     foreach ($stop in $true,$false) {
         $o = New-Observer
@@ -343,27 +350,74 @@ try {
         $reader = [IO.StreamReader]::new($zip.Entries[0].Open())
         try { $gameText = $reader.ReadToEnd() } finally { $reader.Dispose() }
     } finally { $zip.Dispose() }
-    1..9 | ForEach-Object { Feed $o @('RT-MENU BEGIN', 'RT-MENU END EXIT 00000001') }
-    $stamp = [DateTime]::UtcNow.AddDays(-2)
-    foreach ($file in $recent.Invoke($reports,@())) { [IO.File]::SetLastWriteTimeUtc($file, $stamp) }
-    $equal = $recent.Invoke($reports,@())
-    if ($equal.Count -ne 10 -or $equal[-1] -cne $game) { throw 'Unstable equal-time game order' }
+    # Force identical write times, including server followed by game. Check
+    # publication order using returned paths, independent of Recent's sorting.
+    $save = $type.GetMethod('Save',$instance)
+    $stamp = [DateTime]::new(2099,1,1,0,0,0,[DateTimeKind]::Utc)
+    $expected = @($game)
+    [IO.File]::SetLastWriteTimeUtc($game,$stamp)
     foreach ($i in 1..9) {
-        if ([string]::CompareOrdinal($equal[$i-1], $equal[$i]) -le 0) { throw 'Unstable report ordering' }
+        $hostReport = ($i % 3 -ne 2)
+        $body = if ($hostReport) { $records[0] } else { $gameText }
+        $file = $save.Invoke($reports,@($body,$hostReport))
+        [IO.File]::SetLastWriteTimeUtc($file,$stamp)
+        $expected = @($file) + $expected
+        $reopened = $reportsCtor.Invoke(@($location))
+        if ($latest.Invoke($reopened,@()) -cne $file -or
+            ($recent.Invoke($reopened,@()) -join ',') -cne ($expected -join ',')) { throw 'Wrong equal-time order after restart' }
     }
-    Feed $o @('RT-MENU BEGIN', 'RT-MENU END EXIT 00000001')
+    if (@($expected | ForEach-Object { [IO.File]::GetLastWriteTimeUtc($_).Ticks } | Select-Object -Unique).Count -ne 1) {
+        throw 'Missing equal-time fixture'
+    }
+    $new = $save.Invoke($reopened,@($gameText,$false))
     if (@(Get-ChildItem "$location\CrashReports\*.zip").Count -ne 10 -or
         (Test-Path $game) -or (Test-Path "$location\CrashReports\*.part") -or
         (Test-Path "$location\CrashReports\RayTogether.pending")) { throw 'Mixed retention or launcher isolation failed' }
-    if (($recent.Invoke($reports,@())[1..9] -join ',') -cne ($equal[0..8] -join ',')) { throw 'Evicted the wrong report' }
-    [ServerProbe]::Overlap($reports,$reportsCtor.Invoke(@($location)),$records[0],$gameText)
+    if (($recent.Invoke($reports,@()) -join ',') -cne ((@($new) + $expected[0..8]) -join ',')) { throw 'Evicted the wrong report' }
+    $published = [ServerProbe]::Overlap($reports,$reopened,$records[0],$gameText)
     $kept = $recent.Invoke($reports,@())
     if ($kept.Count -ne 10 -or @(Get-ChildItem "$location\CrashReports").Count -ne 10) { throw 'Concurrent retention failed' }
+    $byOrder = @{}
+    foreach ($file in $published) {
+        if ($file -cnotmatch '-p([0-9]{14})-[a-f0-9]{16}\.zip$') { throw 'Missing report sequence' }
+        $byOrder.Add([int]$Matches[1],$file)
+    }
+    if (($byOrder.Count -ne 40) -or (($kept -join ',') -cne ($byOrder[51..42] -join ','))) {
+        throw 'Wrong concurrent report order'
+    }
     foreach ($file in $kept) {
         $address = [uri]::UnescapeDataString($draft.Invoke($null,@($file)))
         if (($address -match 'server:') -ne ($file -like '*Rayman2-Server-*')) { throw 'Wrong retained report' }
     }
     'PASS mixed retention, equal-time order, exact eviction, 40 overlapping writes and separate launcher state'
+
+    $location = "$tmp\legacy"
+    $folder = [IO.Directory]::CreateDirectory("$location\CrashReports").FullName
+    $reports = $reportsCtor.Invoke(@($location))
+    $names = @("Rayman2-Server-20261229-100000-$('a' * 32).zip",
+               "Rayman2-20261229-100000-$('f' * 32).zip","Rayman2-20261229-100000-$('0' * 32).zip")
+    foreach ($name in $names) {
+        Copy-Item "$tmp\download.zip" "$folder\$name"
+        [IO.File]::SetLastWriteTimeUtc("$folder\$name",$stamp)
+    }
+    $unrelated = "$folder\Rayman2-20261229-100000-p123456789012345-$('a' * 16).zip"
+    Copy-Item "$tmp\download.zip" $unrelated
+    $legacy = $recent.Invoke($reports,@())
+    if (($legacy -join ',') -cne (($names | ForEach-Object { "$folder\$_" }) -join ',')) { throw 'Legacy tie order changed' }
+    $null = Read-Report $legacy[0]
+    [IO.File]::SetLastWriteTimeUtc($legacy[2],$stamp.AddSeconds(4))
+    $new = $save.Invoke($reports,@($gameText,$false))
+    if (($recent.Invoke($reports,@()) -join ',') -cne (@($new,$legacy[2],$legacy[0],$legacy[1]) -join ',')) {
+        throw 'Legacy timestamps or new publication order lost'
+    }
+    $maximum = "$folder\Rayman2-20261229-100000-p99999999999999-$('a' * 16).zip"
+    Copy-Item "$tmp\download.zip" $maximum
+    $o = New-Observer
+    Feed $o @('READY 12345', $engine)
+    if ((End-Host $o 1) -notlike '*save the server report*' -or
+        @(Get-ChildItem $folder).Count -ne 6 -or !(Test-Path $unrelated) -or
+        (Latest-Report) -cne $maximum -or (Test-Path "$folder\*.part")) { throw 'Sequence overflow or stray file' }
+    'PASS persistent game and server order, legacy timestamps and names, unrelated files and sequence exhaustion'
 
     # Construct only the window and styles; never call App.OnStartup or show a dialog.
     [Windows.Application]::ResourceAssembly = $assembly
