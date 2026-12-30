@@ -229,8 +229,11 @@ namespace RayTogether
                 InstallPython(runtime);
                 current = false;
             }
-            Directory.CreateDirectory(Path.Combine(Root, "CrashReports"));
             Directory.CreateDirectory(Path.Combine(Kit, "coop-saves"));
+            // Pre-create the folder for RecompLauncher's Open Crash Reports action.
+            // A report writer retries at the time of a failure and warns the user.
+            try { Directory.CreateDirectory(Path.Combine(Root, "CrashReports")); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             return current;
         }
 

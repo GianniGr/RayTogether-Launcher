@@ -89,7 +89,13 @@ namespace RayTogether
                 return 0;
             if (prepare) Console.WriteLine("progress 0.7 Verifying game files");
             var start = DateTime.UtcNow;
-            using (var child = install.Start(prepare ? "prepare" : "play", Console.WriteLine))
+            var reports = new CrashReports(install.Root);
+            var observer = direct ? new ServerReport(reports, install.Build, 0) : null;
+            if (observer != null) observer.Recorded += (_, result) => Console.WriteLine(result);
+            using (var child = install.Start(prepare ? "prepare" : "play", line =>
+            {
+                if (observer == null || !observer.Read(line)) Console.WriteLine(line);
+            }))
             {
                 child.WaitForExit();
                 int code = child.ExitCode;
@@ -97,9 +103,9 @@ namespace RayTogether
                     Console.WriteLine(current ? "progress 1 Already built" : "progress 1 Ready to play");
                 if (!prepare && CrashReports.IsCrash(code))
                 {
-                    try { new CrashReports(install.Root).Record(code, start, install.Build, false); }
+                    try { reports.Record(code, start, install.Build, false); }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                    { Console.Error.WriteLine("Could not save crash report: " + ex.Message); }
+                    { Console.Error.WriteLine("Could not save the game crash report."); }
                 }
                 return code;
             }

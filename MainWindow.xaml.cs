@@ -23,12 +23,13 @@ namespace RayTogether
             RecompLauncher.Managed ? @"Local\RayTogether.RecompLauncher.Show" : @"Local\RayTogether.Show");
         readonly Tray.NotifyIcon tray = new Tray.NotifyIcon();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        readonly BitmapImage[] art = new BitmapImage[2];
+        readonly BitmapSource[] art = new BitmapSource[2];
         readonly DispatcherTimer flakes = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         readonly Random random = new Random();
         Asset launcher, mod;
         ServerWindow panel;
-        Process game;
+        Process game, dedicated;
+        ServerReport dedicatedReport;
         readonly CrashReports reports;
         string lastReport, managedNotice;
         DateTime gameStarted;
@@ -101,32 +102,15 @@ namespace RayTogether
         {
             if (checkTask != null) return;
             checkTask = Check();
-            if (RecompLauncher.Managed) return;
-            await Task.WhenAll(checkTask,
-                Art(0, "873425bd287543f18a0ce863075804d45d730f8178a2093a9aee785b8b063e0b.jpg", false),
-                Art(1, "18256c04b75ed0574896ec22da6b79b22ca133deb03e359dd783ddccdeec65d9.jpg", false),
-                Art(0, "ca00658a5b1e8e547779555cea80c79057ff144dfefff329e1dd3595502e7928.png", true),
-                Art(1, "70f8a7afd5d8507c040c16aacea2a25d2e73a1cde73d73ec93605a955f456775.png", true));
+            // Optional artwork must never delay Play or hosting.
+            await Task.WhenAll(checkTask, Art(0, false), Art(1, false), Art(0, true), Art(1, true));
         }
 
-        async Task Art(int i, string name, bool icon)
+        async Task Art(int i, bool icon)
         {
-            var file = Path.Combine(install.Root, name);
             try
             {
-                if (!File.Exists(file))
-                {
-                    var tmp = file + ".part";
-                    File.Delete(tmp);
-                    await Updates.Download("https://images.gog-statics.com/" + name, tmp, 8L << 20);
-                    File.Move(tmp, file);
-                }
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.UriSource = new Uri(file);
-                image.EndInit();
-                image.Freeze();
+                var image = await Task.Run(() => Artwork.Load(install.Root, i, icon));
                 if (icon) (i == 0 ? Icon2 : Icon3).Source = image;
                 else { art[i] = image; Banner.ImageSource = art[third ? 1 : 0]; }
             }
@@ -152,7 +136,7 @@ namespace RayTogether
             Banner.ImageSource = art[third ? 1 : 0];
             GameTitle.Text = third ? "Rayman 3" : "Rayman 2";
             Subtitle.Text = third ? "Hoodlum Havoc" : "The Great Escape";
-            Badge.Text = third ? "COMING SOON" : "ONLINE CO-OP    /    2–4 PLAYERS";
+            Badge.Text = third ? "COMING SOON" : "ONLINE CO-OP    /    UP TO 4 PLAYERS";
             Play.Background = third ? Brushes.SlateGray : (Brush)FindResource("Sky");
             Play.Foreground = third ? Brushes.White : new SolidColorBrush(Color.FromRgb(4,24,36));
             PlayLabel.Text = third ? "Coming soon" : game != null ? "Playing" : located ? "Play" : "Set up game";
@@ -168,6 +152,8 @@ namespace RayTogether
             UpdateApp.Visibility = launcher == null ? Visibility.Collapsed : Visibility.Visible;
             UpdateApp.Content = "Update launcher  " + launcher?.Version;
             ReportGame.Visibility = CrashZip.Visibility = !third && lastReport != null ? Visibility.Visible : Visibility.Collapsed;
+            ReportGame.Content = CrashReports.IsServer(lastReport) ? "Report server issue" : "Report game crash";
+            HostNotice.Visibility = !third && HostMessage.Text.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateMod.Visibility = !third && install.Installed && HasUpdate ? Visibility.Visible : Visibility.Collapsed;
             UpdateMod.Content = "Update mod  " + mod?.Version;
             LibraryStatus.Text = Hosting ? stopping ? "●  Stopping server" : serverReady ? "●  Server running" : "●  Starting server" : game != null ? "●  Playing" :
@@ -183,6 +169,12 @@ namespace RayTogether
         }
 
         void Status(string text) { Message.Text = text; Message.ToolTip = text; }
+        void DismissNotice(object sender, RoutedEventArgs e)
+        {
+            HostMessage.Text = "";
+            RenderState();
+        }
+
         async Task Check()
         {
             if (RecompLauncher.Managed)
@@ -299,23 +291,53 @@ namespace RayTogether
                 if (!await Prepare()) return;
                 Status("Starting Rayman 2…");
                 gameStarted = DateTime.UtcNow;
-                game = install.Start("play", text => Dispatcher.BeginInvoke(new Action(() =>
-                    Status(text.StartsWith("Share this compatibility code") ? "Playing Rayman 2  •  " + text : text))));
-                _ = Observe(game, false);
+                var observer = WatchHost(0);
+                game = install.Start("play", text =>
+                {
+                    if (observer.Read(text)) return;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                        Status(text.StartsWith("Share this compatibility code") ? "Playing Rayman 2  •  " + text : text)));
+                });
+                _ = Observe(game, observer, false);
             });
         }
 
-        async Task Observe(Process process, bool server)
+        ServerReport WatchHost(int port)
         {
+            var observer = new ServerReport(reports, install.Build, port);
+            observer.Recorded += (path, message) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                lastReport = reports.Latest();
+                if (port != 0) panel?.Log(message);
+                // Ordinary client output and "Game closed" still use the footer.
+                // Keep a failed write visible even when there is no ZIP to select.
+                HostMessage.Text = (port == 0 ? "Host Game: " : "Dedicated server: ") + message;
+                tray.BalloonTipTitle = "RayTogether";
+                tray.BalloonTipIcon = Tray.ToolTipIcon.Warning;
+                tray.BalloonTipText = HostMessage.Text;
+                if (tray.Visible) tray.ShowBalloonTip(5000);
+                RenderState();
+            }));
+            return observer;
+        }
+
+        async Task Observe(Process process, ServerReport observer, bool server)
+        {
+            // Parameterless WaitForExit also drains the two asynchronous readers.
             await Task.Run(() => process.WaitForExit());
             int result = process.ExitCode;
             process.Dispose();
             if (server)
             {
+                string problem = observer.Finish(result, stopping);
+                dedicated = null;
+                dedicatedReport = null;
                 stopping = Hosting = serverReady = false;
-                try { File.Delete(stopFile); } catch (IOException ex) { panel.Log(ex.Message); }
+                try { File.Delete(stopFile); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { panel.Log(ex.Message); }
                 panel.Log("Server stopped (exit " + result + ").");
-                Status(result == 0 ? "Server stopped." : "Server stopped. Check the server console.");
+                Status(problem ?? (observer.Completed && result == 0 ? "Campaign complete. Shared progress saved." :
+                    result == 0 ? "Server stopped." : "Server stopped. Check the server console."));
                 if (!IsVisible) Restore();
             }
             else
@@ -331,7 +353,7 @@ namespace RayTogether
                     }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                     {
-                        lastReport = null;
+                        lastReport = reports.Latest();
                         Status($"Rayman 2 crashed (0x{result:X8}). Couldn’t save the report: {ex.Message}");
                     }
                 }
@@ -341,25 +363,55 @@ namespace RayTogether
             panel?.RefreshStories();
         }
 
-        void ReportGameCrash(object sender, RoutedEventArgs e)
+        // A server failure and game crash can occur during the same launch.
+        // Select the actual file before opening either dialog.
+        void ChooseReport(Button button, Action<string> use)
         {
             if (third || lastReport == null) return;
+            var files = reports.Recent();
+            if (files.Length == 0)
+            {
+                lastReport = null;
+                RenderState();
+                Status("The report is no longer available.");
+                return;
+            }
+            if (files.Length == 1) { use(files[0]); return; }
+            var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+            foreach (var file in files)
+            {
+                string kind = CrashReports.IsServer(file) ? "Server" : "Game";
+                var item = new MenuItem { Header = $"{kind}  •  {File.GetLastWriteTime(file):g}" +
+                    (file == files[0] ? "  (latest)" : "") };
+                item.Click += (_, __) => use(file);
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        }
+
+        void ReportGameCrash(object sender, RoutedEventArgs e) => ChooseReport(ReportGame, OfferReport);
+
+        void OfferReport(string file)
+        {
             try
             {
-                CrashReports.Offer(this, CrashReports.GameDraft(lastReport),
+                string url = CrashReports.GameDraft(file);
+                CrashReports.Offer(this, url, CrashReports.IsServer(file) ?
+                    "The draft includes the hosting mode, outcome, exit codes, level, tick, failure category, co-op version and build, and launcher and Windows versions." :
                     "The draft includes the game exit code, failure category, co-op build, launcher and Windows versions, and hosting status.");
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
                 lastReport = reports.Latest();
                 RenderState();
-                Status("Couldn’t read this game crash report. No report was sent.");
+                Status("Couldn’t read this report. No report was sent.");
             }
         }
 
-        void DownloadCrash(object sender, RoutedEventArgs e)
+        void DownloadCrash(object sender, RoutedEventArgs e) => ChooseReport(CrashZip, SaveReport);
+
+        void SaveReport(string report)
         {
-            var report = lastReport;
             if (!File.Exists(report))
             {
                 lastReport = reports.Latest();
@@ -367,14 +419,13 @@ namespace RayTogether
                 Status("The selected report is no longer available.");
                 return;
             }
-            var dialog = new SaveFileDialog { Title = "Save Rayman 2 crash log", Filter = "ZIP archive (*.zip)|*.zip",
+            var dialog = new SaveFileDialog { Title = CrashReports.IsServer(report) ? "Save server report" : "Save Rayman 2 crash log", Filter = "ZIP archive (*.zip)|*.zip",
                 DefaultExt = ".zip", FileName = Path.GetFileName(report), OverwritePrompt = true };
             if (dialog.ShowDialog(this) != true) return;
             try
             {
-                if (!string.Equals(report, dialog.FileName, StringComparison.OrdinalIgnoreCase))
-                    File.Copy(report, dialog.FileName, true);
-                Status("Crash log saved. No data was uploaded.");
+                CrashReports.Copy(report, dialog.FileName);
+                Status("Report saved. No data was uploaded.");
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -390,26 +441,39 @@ namespace RayTogether
                 if (!await Prepare()) return;
                 stopFile = Path.Combine(install.Root, "stop-" + Guid.NewGuid().ToString("N"));
                 panel.Log($"Starting dedicated server on {ip}:{port}…");
-                var proc = install.Start("server", text => Dispatcher.BeginInvoke(new Action(() =>
+                var observer = WatchHost(port);
+                dedicated = install.Start("server", text =>
                 {
-                    panel.Log(text);
-                    if (text == "READY " + port && Hosting && !stopping)
+                    if (observer.Read(text)) return;
+                    Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        serverReady = true;
-                        Status($"Server online. On this PC, join at 127.0.0.1:{port}.");
-                        RenderState();
-                    }
-                })),
+                        if (observer != dedicatedReport) return;
+                        panel.Log(text);
+                        if (text == ServerReport.Rollover && Hosting && !stopping)
+                        {
+                            serverReady = false;
+                            Status("Session ended. Waiting for the next session…");
+                            RenderState();
+                        }
+                        if (text == "READY " + port && Hosting && !stopping)
+                        {
+                            serverReady = true;
+                            Status($"Server online. On this PC, join at 127.0.0.1:{port}.");
+                            RenderState();
+                        }
+                    }));
+                },
                     ip, port.ToString(), capacity.ToString(), slot.Number.ToString(), stopFile, slot.Identity ?? "new");
+                dedicatedReport = observer;
                 Hosting = true;
                 Status("Starting dedicated server…");
-                _ = Observe(proc, true);
+                _ = Observe(dedicated, observer, true);
             });
         }
 
         internal void StopServer()
         {
-            if (!Hosting || stopping) return;
+            if (!Hosting || stopping || dedicated == null || dedicated.HasExited) return;
             try
             {
                 File.WriteAllText(stopFile, "");
@@ -417,7 +481,7 @@ namespace RayTogether
                 panel.Log("Stopping the server safely…");
                 RenderState();
             }
-            catch (IOException ex) { panel.Log(ex.Message); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { panel.Log(ex.Message); }
         }
 
         void ServerClick(object sender, RoutedEventArgs e)

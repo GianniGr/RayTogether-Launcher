@@ -92,8 +92,16 @@
          <GradientStop Color="#0009121F" Offset=".37"/><GradientStop Color="#D809121F" Offset=".89"/><GradientStop Color="#FA09121F" Offset="1"/>
         </LinearGradientBrush></Border.Background>
        </Border>
-       <Canvas x:Name="Snow" ClipToBounds="True" Margin="8" IsHitTestVisible="False"/>
-       <StackPanel Margin="33,0,0,32" VerticalAlignment="Bottom">
+        <Canvas x:Name="Snow" ClipToBounds="True" Margin="8" IsHitTestVisible="False"/>
+        <Border x:Name="HostNotice" Visibility="Collapsed" Margin="16" Padding="14,4,5,4" CornerRadius="8"
+                Background="#F5102434" BorderBrush="#4C778E" BorderThickness="1" VerticalAlignment="Top">
+         <DockPanel>
+          <Button DockPanel.Dock="Right" x:Name="DismissHostNotice" Click="DismissNotice" Style="{StaticResource Flat}"
+                  FontFamily="Segoe MDL2 Assets" Content="&#xE711;" ToolTip="Dismiss" AutomationProperties.Name="Dismiss server notice"/>
+          <TextBlock x:Name="HostMessage" Foreground="#E1F7FF" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap"/>
+         </DockPanel>
+        </Border>
+        <StackPanel Margin="33,0,0,32" VerticalAlignment="Bottom">
         <Border Background="#CB0B2637" CornerRadius="5" HorizontalAlignment="Left" Padding="10,5" Margin="1,0,0,12">
          <TextBlock x:Name="Badge" Foreground="#73DCFF" FontSize="11" FontWeight="Bold"/>
         </Border>
@@ -153,9 +161,9 @@
     <DockPanel LastChildFill="True">
      <Button DockPanel.Dock="Right" x:Name="UpdateApp" Click="UpdateAppClick" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}" Visibility="Collapsed"/>
      <Button DockPanel.Dock="Right" x:Name="CrashZip" Click="DownloadCrash" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}"
-             Visibility="Collapsed" Content="Download ZIP" ToolTip="Save a copy of the latest Rayman 2 crash report. Nothing is uploaded."/>
+             Visibility="Collapsed" Content="Download ZIP" ToolTip="Save a local game or server report containing crash.txt. Nothing is uploaded."/>
      <Button DockPanel.Dock="Right" x:Name="ReportGame" Click="ReportGameCrash" Style="{StaticResource Flat}" Foreground="{StaticResource Sky}"
-             Visibility="Collapsed" Content="Report game crash" ToolTip="Review a public GitHub issue for Rayman 2 Online."/>
+             Visibility="Collapsed" Content="Report game crash" ToolTip="Select a game or server report and review the details before opening a GitHub draft."/>
      <ProgressBar DockPanel.Dock="Right" x:Name="Progress" Width="130" Height="5" Foreground="{StaticResource Sky}" Visibility="Collapsed"/>
      <TextBlock x:Name="Message" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
     </DockPanel>

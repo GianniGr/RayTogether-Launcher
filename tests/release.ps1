@@ -33,7 +33,21 @@ function gh {
             if (!$fake.existing) { return '[]' }
             return (@{tagName=$tag;isDraft=$true} | ConvertTo-Json)
         }
-        "release create $tag * --draft" { $fake.create++; return }
+        "release create $tag * --draft" {
+            $notes = $args[[array]::IndexOf($args, '--notes') + 1]
+            if ($notes -notlike '*Windows 10 or newer*' -or $notes -notlike "*$($pin.version)*") { throw 'Missing requirements or bundle version' }
+            if ($tag -ceq 'v0.1.7' -and $notes -notlike '*since v0.1.6*Rayman 2 and Rayman 3*banners*icons*') {
+                throw 'Missing artwork release notes'
+            }
+            if ($tag -ceq 'v0.1.7' -and $notes -notlike '*Download ZIP*server reports*Host server*Host Game*crash.txt*restart*Nothing is uploaded automatically*') {
+                throw 'Missing server report release notes'
+            }
+            if ($tag -ceq 'v0.1.7' -and $notes -notlike '*Easy Setup and start Play*crash reports folder is unavailable*') {
+                throw 'Missing report folder fix'
+            }
+            $fake.create++
+            return
+        }
         "release view $tag *" {
             $items = foreach ($file in "bin/Release/net48/RayTogether-$tag-Windows-x64.zip",'bin/Release/net48/RayTogether.exe','recomplauncher.json') {
                 @{name=(Split-Path $file -Leaf);digest=('sha256:' + (Get-FileHash $file).Hash.ToLowerInvariant())}

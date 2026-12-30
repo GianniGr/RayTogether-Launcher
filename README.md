@@ -12,6 +12,8 @@ Windows launcher for Rayman co-op. Rayman 2 uses your installed GOG game data. R
 
 For **Host server**, choose a shared LAN/VPN address, TCP port, story and capacity. Click **Start server** and wait for `READY`. On the host PC, choose **Play → Multiplayer → My Server → Join**. Friends choose **Join Game** and enter the selected **Host IP**. Everyone uses the same TCP port. Choosing **This PC only** disables remote connections.
 
+Everyone in the party needs the same co-op build. Rayman 2 Online v0.5.1 can continue a v0.5.0 Story, but the two versions cannot play together. In v0.5.1, **Backspace** leaves the name or IP address page. Press **Delete** to clear the line, or start typing to replace the finished value. This corrects the address instructions in `START-HERE.txt`.
+
 The save selector reads the mod’s own co-op saves and initially selects the most recently saved playable story. The percentage is Yellow Lums collected out of 1,000, shown when the save has that information. Story completion is separate. **Quick Play** does not use a story slot.
 
 **Players** sets the maximum party size (2–4). On compatible builds, you can start alone. Choose **Start Game** in the lobby and confirm **Yes** when asked “Are you sure you want to play alone?” The default is **No**. Older builds require two players to start. The server runs separately from the game. Closing the launcher window while hosting sends it to the system tray; use **Stop server** to shut it down.
@@ -28,17 +30,28 @@ To go straight to the game after Easy Setup, choose **Game Settings → On Play 
 
 Starting from RecompLauncher (`RECOMPLAUNCHER=1`) uses its `recompdata` folder. This is separate from standalone saves and settings. Story backups use `OpenSpace-Coop/coop-saves` there; local crash reports are under `CrashReports`. RecompLauncher manages updates. The ZIP includes the matching [co-op build](https://github.com/GianniGr/rayman2-online), embedded Python and x86 runtime libraries. It includes no original game data. Both players need compatible co-op builds.
 
-On Play, RayTogether reads the latest public mod version from GitHub. If a newer version exists, the launcher shows both versions and directs you to RecompLauncher. Direct Play asks whether to continue with the installed version. A new bundle may still be awaiting review. If GitHub is unavailable, you can still play. Easy Setup uses the bundled files offline. Standalone downloads and self-updates are disabled in managed mode.
+On Play, RayTogether reads the latest public mod version from GitHub. If a newer version exists, the launcher shows both versions and directs you to RecompLauncher. Direct Play asks whether to continue with the installed version. A new bundle may still be awaiting review. If GitHub is unavailable, you can still play. Easy Setup uses the bundled files offline. RecompLauncher handles launcher and game updates.
+
+The RayTogether window loads the Rayman 2 and Rayman 3 banners and library icons from GOG and saves them in `recompdata\cache\artwork`. After the first download they also appear offline. If an image is unavailable, you can still play or host. Easy Setup and direct launch skip the artwork.
 
 Opening `RayTogether.exe` directly, including the copy in the ZIP, uses the regular standalone steps above. The launcher supports 64-bit Windows 10 or newer. Linux, Proton and Steam Deck are untested.
 
 ## Crash reports
 
-If Rayman 2 exits with a Windows exception or runtime abort, choose **Report game crash** in the footer to open a draft in [Rayman 2 Online Issues](https://github.com/GianniGr/rayman2-online/issues). The draft contains the game exit code, failure category, build, launcher and Windows versions, and hosting status. **Download ZIP** saves the latest local report. RayTogether keeps the ten most recent ZIPs in `%LOCALAPPDATA%\RayTogether\CrashReports` across restarts and mod updates. You can delete them there.
+On the Rayman 2 page, choose **Download ZIP** in the footer. If there are multiple reports, choose **Game** or **Server** and the time of the incident. Each ZIP contains one `crash.txt`. RayTogether keeps the ten most recent reports across restarts and updates. You can delete them in `%LOCALAPPDATA%\RayTogether\CrashReports` (standalone) or `recompdata\CrashReports` (RecompLauncher).
+
+- **Game:** A Windows exception or runtime abort records the exit code, failure category, co-op build, launcher and Windows versions, and whether a dedicated server was running.
+- **Server:** On the host PC, RayTogether records unexpected exits after **Host server** or **Multiplayer → Host Game** starts serving, even if the game stays open. It includes the hosting mode, outcome, available exit codes, level and tick, recognized failure reason, versions and build. Guests who lose the connection should ask the host for the ZIP.
+
+An automatic engine restart gets a separate report for the attempt. Dedicated servers report it immediately. For **Host Game**, RayTogether checks the server log when that server closes. It needs a complete server-ready message in the first or last 64 KiB and can recover up to four engine failures from the last 64 KiB. Earlier attempts, missing logs and incomplete messages can be missed. If a failure coincides with Stop and the server exits normally without recording the failure, RayTogether cannot tell it apart from a clean stop.
+
+The Rayman 2 page shows a dismissible server notice, including when a report could not be saved. If RayTogether is in the system tray, double-click its icon to view the notice. In RecompLauncher, Easy Setup and Play can still run if the reports folder is unavailable. The co-op saves folder must remain writable.
+
+Choose **Report game crash** or **Report server issue** to open a draft in [Rayman 2 Online Issues](https://github.com/GianniGr/rayman2-online/issues). You can select an earlier report when more than one is available.
 
 If RayTogether itself closes due to an unhandled .NET exception, the next interactive start offers a separate draft in [RayTogether Issues](https://github.com/GianniGr/RayTogether-Launcher/issues). It contains only the launcher version and error code. For RecompLauncher direct play, choose **On Play → Open RayTogether** to review reports.
 
-Opening a draft sends the listed details to GitHub through your browser. You decide whether to post the issue publicly. No report is sent automatically. Session timestamps stay in the local ZIP. Reports exclude saves, player names, network addresses, raw console output and memory dumps. Normal quits, failed setup and connection loss do not produce crash reports.
+Opening a draft sends the listed details to GitHub through your browser. You decide whether to post the issue publicly. No report is sent automatically. Timestamps and recent server events stay in the local ZIP. Reports exclude saves, player names, network addresses, file paths, raw console output and memory dumps. Clean stops, completed campaigns, ordinary setup errors and guest connection loss do not produce crash reports.
 
 ## Building and publishing
 
